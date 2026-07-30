@@ -5,10 +5,18 @@ actor WhisperKitTranscriber: Transcriber {
     let modelID: String
     private let model: TranscriptionModel
     private var pipeline: WhisperKit?
+    private var monitoredLanguages: [String]
+    private var lastUsedLanguage: String?
 
-    init(model: TranscriptionModel) {
+    init(
+        model: TranscriptionModel,
+        monitoredLanguages: [String] = LanguageCatalog.defaultCodes,
+        lastUsedLanguage: String? = nil
+    ) {
         self.modelID = model.id
         self.model = model
+        self.monitoredLanguages = monitoredLanguages
+        self.lastUsedLanguage = lastUsedLanguage
     }
 
     /// Loads the model into memory; downloads first if not already on disk.
@@ -25,13 +33,152 @@ actor WhisperKitTranscriber: Transcriber {
         FileHandle.standardError.write(Data("✓ \(model.id) ready\n".utf8))
     }
 
-    func transcribe(_ audio: [Float]) async throws -> String {
+    func updateMonitoredLanguages(_ languages: [String]) throws {
+        let languages = try LanguageCatalog.validate(languages)
+        monitoredLanguages = languages
+        if let lastUsedLanguage, !languages.contains(lastUsedLanguage) {
+            self.lastUsedLanguage = nil
+        }
+    }
+
+    func transcribe(_ audio: [Float]) async throws -> Transcript {
         if pipeline == nil { try await warmUp() }
         guard let pipeline else { throw TranscriberError.notLoaded }
 
-        let results = try await pipeline.transcribe(audioArray: audio)
+        let monitored = monitoredLanguages
+        let previous = lastUsedLanguage.flatMap { monitored.contains($0) ? $0 : nil }
+
+        let chosen: PassResult
+        let decision: String
+
+        if monitored.count == 1, let language = monitored.first {
+            chosen = try await transcribePass(
+                audio,
+                pipeline: pipeline,
+                language: language,
+                detectLanguage: false
+            )
+            decision = "fixed"
+        } else {
+            let automatic = try await transcribePass(
+                audio,
+                pipeline: pipeline,
+                language: nil,
+                detectLanguage: true
+            )
+
+            if !monitored.contains(automatic.language ?? "") {
+                let detection = try await pipeline.detectLangauge(audioArray: audio)
+                let probabilities = Dictionary(
+                    uniqueKeysWithValues: detection.langProbs.map {
+                        ($0.key.lowercased(), $0.value)
+                    }
+                )
+                guard let monitoredLanguage = LanguagePolicy.selectMonitoredLanguage(
+                    probabilities: probabilities,
+                    detected: detection.language.lowercased(),
+                    lastUsed: previous,
+                    monitored: monitored
+                ) else {
+                    throw TranscriberError.noMonitoredLanguage
+                }
+                chosen = try await transcribePass(
+                    audio,
+                    pipeline: pipeline,
+                    language: monitoredLanguage,
+                    detectLanguage: false
+                )
+                decision = automatic.language.map {
+                    "monitored fallback over \($0)"
+                } ?? "monitored fallback"
+            } else if let alternativeLanguage = LanguagePolicy.comparisonLanguage(
+                detected: automatic.language,
+                lastUsed: previous,
+                monitored: monitored
+            ) {
+                let alternative = try await transcribePass(
+                    audio,
+                    pipeline: pipeline,
+                    language: alternativeLanguage,
+                    detectLanguage: false
+                )
+                let chosenLanguage = LanguagePolicy.chooseLanguage(
+                    detected: automatic.language,
+                    detectedScore: automatic.confidence,
+                    alternative: alternativeLanguage,
+                    alternativeScore: alternative.confidence,
+                    lastUsed: previous,
+                    monitored: monitored
+                )
+                if chosenLanguage == automatic.language {
+                    chosen = automatic
+                    decision = "detected"
+                } else {
+                    chosen = alternative
+                    decision = automatic.language.map { "preferred over \($0)" } ?? "monitored fallback"
+                }
+            } else {
+                chosen = automatic
+                decision = "detected"
+            }
+        }
+
+        let text = Self.sanitize(chosen.text)
+        let resolvedLanguage = text.isEmpty ? nil : chosen.language
+        if let language = resolvedLanguage, monitored.contains(language) {
+            lastUsedLanguage = language
+        }
+
+        if let language = chosen.language {
+            FileHandle.standardError.write(Data("  language: \(language) · \(decision)\n".utf8))
+        }
+        return Transcript(text: text, languageCode: resolvedLanguage)
+    }
+
+    private func transcribePass(
+        _ audio: [Float],
+        pipeline: WhisperKit,
+        language: String?,
+        detectLanguage: Bool
+    ) async throws -> PassResult {
+        let options = DecodingOptions(
+            language: language,
+            detectLanguage: detectLanguage
+        )
+        let results = try await pipeline.transcribe(
+            audioArray: audio,
+            decodeOptions: options
+        )
         let raw = results.map(\.text).joined(separator: " ")
-        return Self.sanitize(raw)
+        let resolvedLanguage = language ?? Self.dominantLanguage(in: results)
+        return PassResult(
+            text: raw,
+            language: resolvedLanguage,
+            confidence: Self.confidenceScore(results)
+        )
+    }
+
+    private static func dominantLanguage(in results: [TranscriptionResult]) -> String? {
+        let languages = results
+            .map { $0.language.lowercased() }
+            .filter { !$0.isEmpty }
+        let counts = Dictionary(grouping: languages, by: { $0 })
+            .mapValues(\.count)
+        return counts.max { lhs, rhs in lhs.value < rhs.value }?.key
+    }
+
+    private static func confidenceScore(_ results: [TranscriptionResult]) -> Float {
+        let segments = results.flatMap(\.segments)
+        guard !segments.isEmpty else { return -.infinity }
+
+        var weightedScore: Float = 0
+        var totalWeight: Float = 0
+        for segment in segments {
+            let weight = max(segment.duration, 0.1)
+            weightedScore += segment.avgLogprob * weight
+            totalWeight += weight
+        }
+        return totalWeight > 0 ? weightedScore / totalWeight : -.infinity
     }
 
     /// Strip Whisper's non-speech bracket tokens ([BLANK_AUDIO], [MUSIC],
@@ -51,9 +198,16 @@ actor WhisperKitTranscriber: Transcriber {
         out = out.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
         return out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
+
+    private struct PassResult {
+        let text: String
+        let language: String?
+        let confidence: Float
+    }
 }
 
 enum TranscriberError: Error {
     case missingEngineID
     case notLoaded
+    case noMonitoredLanguage
 }

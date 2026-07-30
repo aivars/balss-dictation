@@ -34,6 +34,12 @@ struct Run: ParsableCommand {
     @Option(name: .long, help: "Model id to use. Defaults to the recommended model.")
     var model: String?
 
+    @Option(
+        name: .long,
+        help: "Comma-separated language codes to monitor (for example: en,lv,de)."
+    )
+    var languages: String?
+
     func run() throws {
         if !skipDoctor {
             let checks = DoctorReport.run()
@@ -42,6 +48,27 @@ struct Run: ParsableCommand {
                 DoctorReport.print(checks)
                 FileHandle.standardError.write(Data("\nfix the above or pass --skip-doctor\n".utf8))
                 throw ExitCode(1)
+            }
+        }
+
+        let preferencesStore = LanguagePreferencesStore()
+        var languagePreferences: LanguagePreferences
+        do {
+            languagePreferences = try preferencesStore.load()
+        } catch {
+            FileHandle.standardError.write(Data(
+                "warning: couldn't load language preferences: \(error)\n".utf8
+            ))
+            languagePreferences = .default
+        }
+
+        if let languages {
+            do {
+                languagePreferences.monitoredCodes = try LanguageCatalog.parse(languages)
+                languagePreferences = try languagePreferences.validated()
+                try preferencesStore.save(languagePreferences)
+            } catch {
+                throw ValidationError(error.localizedDescription)
             }
         }
 
@@ -61,7 +88,25 @@ struct Run: ParsableCommand {
             chosenModel = m
         }
 
-        let transcriber = WhisperKitTranscriber(model: chosenModel)
+        if !chosenModel.isMultilingual,
+           languagePreferences.monitoredCodes.contains(where: { $0 != "en" })
+        {
+            let monitored = languagePreferences.monitoredCodes.joined(separator: ", ")
+            FileHandle.standardError.write(Data(
+                """
+                model \(chosenModel.id) is English-only, but monitored languages are \(monitored)
+                use --model whisper-large-v3-turbo for multilingual dictation
+
+                """.utf8
+            ))
+            throw ExitCode(64)
+        }
+
+        let transcriber = WhisperKitTranscriber(
+            model: chosenModel,
+            monitoredLanguages: languagePreferences.monitoredCodes,
+            lastUsedLanguage: languagePreferences.lastUsedCode
+        )
         let warmupSemaphore = DispatchSemaphore(value: 0)
         var warmupError: Error?
         Task.detached {
@@ -88,7 +133,41 @@ struct Run: ParsableCommand {
         if let overlay {
             capture.onLevel = { level in overlay.pushLevel(level) }
         }
-        let menuBar = MainActor.assumeIsolated { MenuBarController(modelID: chosenModel.id) }
+        let initialLanguagePreferences = languagePreferences
+        let menuBar = MainActor.assumeIsolated {
+            MenuBarController(
+                modelID: chosenModel.id,
+                monitoredLanguages: languagePreferences.monitoredCodes,
+                lastLanguage: languagePreferences.lastUsedCode,
+                availableLanguages: chosenModel.isMultilingual
+                    ? LanguageCatalog.all
+                    : LanguageCatalog.all.filter { $0.code == "en" }
+            ) { monitoredCodes in
+                var updated = (try? preferencesStore.load()) ?? initialLanguagePreferences
+                updated.monitoredCodes = monitoredCodes
+                if let lastUsedCode = updated.lastUsedCode,
+                   !monitoredCodes.contains(lastUsedCode)
+                {
+                    updated.lastUsedCode = nil
+                }
+                do {
+                    try preferencesStore.save(updated)
+                } catch {
+                    FileHandle.standardError.write(Data(
+                        "warning: couldn't save language preferences: \(error)\n".utf8
+                    ))
+                }
+                Task {
+                    do {
+                        try await transcriber.updateMonitoredLanguages(monitoredCodes)
+                    } catch {
+                        FileHandle.standardError.write(Data(
+                            "warning: couldn't update monitored languages: \(error)\n".utf8
+                        ))
+                    }
+                }
+            }
+        }
 
         do {
             try monitor.start { event in
@@ -134,13 +213,28 @@ struct Run: ParsableCommand {
                     Task {
                         let started = Date()
                         do {
-                            let text = try await transcriber.transcribe(samples)
+                            let transcript = try await transcriber.transcribe(samples)
                             let elapsed = Date().timeIntervalSince(started)
                             FileHandle.standardError.write(Data(
-                                String(format: "→ %.2fs · %@\n", elapsed, text).utf8
+                                String(format: "→ %.2fs · %@\n", elapsed, transcript.text).utf8
                             ))
                             await MainActor.run {
-                                TextInjector.inject(text)
+                                TextInjector.inject(transcript.text)
+                                menuBar.setLastLanguage(transcript.languageCode)
+                                if let languageCode = transcript.languageCode {
+                                    var updated = (try? preferencesStore.load())
+                                        ?? initialLanguagePreferences
+                                    if updated.monitoredCodes.contains(languageCode) {
+                                        updated.lastUsedCode = languageCode
+                                        do {
+                                            try preferencesStore.save(updated)
+                                        } catch {
+                                            FileHandle.standardError.write(Data(
+                                                "warning: couldn't save last language: \(error)\n".utf8
+                                            ))
+                                        }
+                                    }
+                                }
                                 overlay?.hide()
                                 menuBar.setRecording(false)
                             }
@@ -169,7 +263,10 @@ struct Run: ParsableCommand {
         sigint.resume()
         signal(SIGINT, SIG_IGN)
 
-        FileHandle.standardError.write(Data("listening on fn hold · model: \(chosenModel.id) · ^C to quit\n".utf8))
+        let monitored = languagePreferences.monitoredCodes.joined(separator: ",")
+        FileHandle.standardError.write(Data(
+            "listening on fn hold · model: \(chosenModel.id) · languages: \(monitored) · ^C to quit\n".utf8
+        ))
         app.run()
     }
 }

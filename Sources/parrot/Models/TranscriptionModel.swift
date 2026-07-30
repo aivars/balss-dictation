@@ -14,6 +14,10 @@ struct TranscriptionModel: Codable {
     let sizeMB: Int
     let languages: [String]
     let recommended: Bool
+
+    var isMultilingual: Bool {
+        languages.contains("multi")
+    }
 }
 
 struct ModelsManifest: Codable {

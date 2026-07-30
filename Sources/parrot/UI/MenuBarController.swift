@@ -8,10 +8,23 @@ final class MenuBarController {
     private let statusItem: NSStatusItem
     private let modelLabel: NSMenuItem
     private let stateLabel: NSMenuItem
+    private let lastLanguageLabel: NSMenuItem
+    private let monitoredLanguagesItem: NSMenuItem
     private let modelID: String
+    private let onLanguagesChanged: ([String]) -> Void
+    private var monitoredCodes: Set<String>
+    private var languageItems: [String: NSMenuItem] = [:]
 
-    init(modelID: String) {
+    init(
+        modelID: String,
+        monitoredLanguages: [String],
+        lastLanguage: String?,
+        availableLanguages: [SpeechLanguage],
+        onLanguagesChanged: @escaping ([String]) -> Void
+    ) {
         self.modelID = modelID
+        self.monitoredCodes = Set(monitoredLanguages)
+        self.onLanguagesChanged = onLanguagesChanged
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
         let menu = NSMenu()
@@ -24,6 +37,36 @@ final class MenuBarController {
         modelLabel = NSMenuItem(title: "model: \(modelID)", action: nil, keyEquivalent: "")
         modelLabel.isEnabled = false
         menu.addItem(modelLabel)
+
+        lastLanguageLabel = NSMenuItem(
+            title: Self.lastLanguageTitle(lastLanguage),
+            action: nil,
+            keyEquivalent: ""
+        )
+        lastLanguageLabel.isEnabled = false
+        menu.addItem(lastLanguageLabel)
+
+        monitoredLanguagesItem = NSMenuItem(
+            title: "Monitored languages (\(monitoredLanguages.count))",
+            action: nil,
+            keyEquivalent: ""
+        )
+        let languagesMenu = NSMenu(title: "Monitored languages")
+        monitoredLanguagesItem.submenu = languagesMenu
+        menu.addItem(monitoredLanguagesItem)
+
+        for language in availableLanguages {
+            let item = NSMenuItem(
+                title: "\(language.displayName) (\(language.code))",
+                action: #selector(languageClicked(_:)),
+                keyEquivalent: ""
+            )
+            item.target = self
+            item.representedObject = language.code
+            item.state = monitoredCodes.contains(language.code) ? .on : .off
+            languagesMenu.addItem(item)
+            languageItems[language.code] = item
+        }
 
         menu.addItem(.separator())
 
@@ -45,6 +88,10 @@ final class MenuBarController {
 
     func setTranscribing() {
         stateLabel.title = "transcribing…"
+    }
+
+    func setLastLanguage(_ code: String?) {
+        lastLanguageLabel.title = Self.lastLanguageTitle(code)
     }
 
     private func configureButton(recording: Bool) {
@@ -80,5 +127,31 @@ final class MenuBarController {
 
     @objc private func quitClicked() {
         NSApp.terminate(nil)
+    }
+
+    @objc private func languageClicked(_ sender: NSMenuItem) {
+        guard let code = sender.representedObject as? String else { return }
+
+        if monitoredCodes.contains(code) {
+            guard monitoredCodes.count > 1 else {
+                NSSound.beep()
+                return
+            }
+            monitoredCodes.remove(code)
+        } else {
+            monitoredCodes.insert(code)
+        }
+
+        for (code, item) in languageItems {
+            item.state = monitoredCodes.contains(code) ? .on : .off
+        }
+        monitoredLanguagesItem.title = "Monitored languages (\(monitoredCodes.count))"
+        onLanguagesChanged(monitoredCodes.sorted())
+    }
+
+    private static func lastLanguageTitle(_ code: String?) -> String {
+        guard let code else { return "last language: none yet" }
+        let name = LanguageCatalog.language(for: code)?.displayName ?? code.uppercased()
+        return "last language: \(name) (\(code))"
     }
 }
