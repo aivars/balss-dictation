@@ -25,8 +25,14 @@ struct Run: ParsableCommand {
     @Flag(name: .long, help: "Print every keyboard event the tap sees (debug).")
     var debugHotkey: Bool = false
 
-    @Flag(name: .long, help: "Write each capture to /tmp/parrot-last.wav for inspection.")
+    @Flag(name: .long, help: "Write the latest capture to the private Parrot cache.")
     var dumpWav: Bool = false
+
+    @Flag(
+        name: .long,
+        help: "Print full transcript text to stderr. Anything capturing stderr will retain it."
+    )
+    var echoTranscripts: Bool = false
 
     @Flag(name: .long, help: "Disable the on-screen recording overlay.")
     var noOverlay: Bool = false
@@ -136,6 +142,7 @@ struct Run: ParsableCommand {
         let monitor = HotkeyMonitor(debug: debugHotkey)
         let capture = AudioCapture()
         let dumpWav = self.dumpWav
+        let echoTranscripts = self.echoTranscripts
         let overlay: RecordingOverlay? = noOverlay ? nil : MainActor.assumeIsolated { RecordingOverlay() }
         if let overlay {
             capture.onLevel = { level in overlay.pushLevel(level) }
@@ -210,10 +217,10 @@ struct Run: ParsableCommand {
                         String(format: "○ captured %.2fs · rms %.3f\n", seconds, rms).utf8
                     ))
                     if dumpWav, !samples.isEmpty {
-                        let path = "/tmp/parrot-last.wav"
+                        let url = PrivateStorage.debugWAVURL
                         do {
-                            try WAVWriter.write(samples: samples, sampleRate: 16_000, to: path)
-                            FileHandle.standardError.write(Data("  wrote \(path)\n".utf8))
+                            try WAVWriter.write(samples: samples, sampleRate: 16_000, to: url)
+                            FileHandle.standardError.write(Data("  wrote \(url.path)\n".utf8))
                         } catch {
                             FileHandle.standardError.write(Data("  wav write failed: \(error)\n".utf8))
                         }
@@ -235,7 +242,11 @@ struct Run: ParsableCommand {
                             )
                             let elapsed = Date().timeIntervalSince(started)
                             FileHandle.standardError.write(Data(
-                                String(format: "→ %.2fs · %@\n", elapsed, correctedText).utf8
+                                (TranscriptLog.completed(
+                                    seconds: elapsed,
+                                    text: correctedText,
+                                    echoTranscript: echoTranscripts
+                                ) + "\n").utf8
                             ))
                             await MainActor.run {
                                 TextInjector.inject(correctedText)

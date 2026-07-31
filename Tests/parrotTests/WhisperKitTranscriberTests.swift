@@ -45,3 +45,77 @@ func dominantLanguageTieUsesTheEarliestWindow() {
         ) == "lv"
     )
 }
+
+@Test
+func pinnedPassUsesOnlyGlobalAndItsOwnLanguageHints() {
+    let hints = [
+        CorrectionStore.globalLanguageKey: ["Global", "Shared", "  "],
+        "en": [" English ", "shared"],
+        "lv": ["Latvian"],
+    ]
+
+    #expect(
+        WhisperKitTranscriber.activeVocabularyHints(
+            hints,
+            monitored: ["en", "lv"],
+            passLanguage: "en"
+        ) == ["Global", "Shared", "English"]
+    )
+}
+
+@Test
+func automaticPassUsesHintsForEveryMonitoredLanguage() {
+    let hints = [
+        CorrectionStore.globalLanguageKey: ["Global", "Shared"],
+        "en": ["English", "shared"],
+        "lv": ["Latvian"],
+        "de": ["German"],
+    ]
+
+    #expect(
+        WhisperKitTranscriber.activeVocabularyHints(
+            hints,
+            monitored: ["en", "lv"],
+            passLanguage: nil
+        ) == ["Global", "Shared", "English", "Latvian"]
+    )
+}
+
+@Test
+func vocabularyHintCountIsBounded() {
+    let hints = (0..<70).map { "hint-\($0)" }
+    let active = WhisperKitTranscriber.activeVocabularyHints(
+        [CorrectionStore.globalLanguageKey: hints],
+        monitored: ["en"],
+        passLanguage: "en"
+    )
+
+    #expect(active.count == WhisperKitTranscriber.maximumVocabularyHintCount)
+    #expect(active.first == "hint-0")
+    #expect(active.last == "hint-63")
+}
+
+@Test
+func oversizedPromptDropsLowestPriorityHints() {
+    let encode: (String) -> [Int] = { $0.utf8.map(Int.init) }
+    let tokens = WhisperKitTranscriber.boundedPromptTokens(
+        for: ["priority", "old"],
+        maximumTokenCount: 9,
+        encode: encode
+    )
+
+    #expect(tokens == encode("priority."))
+}
+
+@Test
+func singleOversizedPriorityHintKeepsItsPrefix() {
+    let encode: (String) -> [Int] = { $0.utf8.map(Int.init) }
+    let tokens = WhisperKitTranscriber.boundedPromptTokens(
+        for: ["priority"],
+        maximumTokenCount: 4,
+        encode: encode
+    )
+
+    #expect(tokens == Array(encode("priority.").prefix(4)))
+    #expect(WhisperKitTranscriber.maximumPromptTokenCount == 111)
+}

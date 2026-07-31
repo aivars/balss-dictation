@@ -45,16 +45,16 @@ struct Install: ParsableCommand {
 
     private func writeAgent() throws {
         let binary = try resolveBinaryPath()
+        let standardOutput = PrivateStorage.standardOutputLogURL
+        let standardError = PrivateStorage.standardErrorLogURL
+        try PrivateStorage.preparePrivateFile(standardOutput)
+        try PrivateStorage.preparePrivateFile(standardError)
 
-        let plist: [String: Any] = [
-            "Label": Self.label,
-            "ProgramArguments": [binary, "run", "--skip-doctor"],
-            "RunAtLoad": true,
-            "KeepAlive": ["SuccessfulExit": false] as [String: Any],
-            "ProcessType": "Interactive",
-            "StandardOutPath": "/tmp/parrot.out.log",
-            "StandardErrorPath": "/tmp/parrot.err.log",
-        ]
+        let plist = Self.agentPropertyList(
+            binary: binary,
+            standardOutput: standardOutput,
+            standardError: standardError
+        )
 
         let url = plistURL
         try FileManager.default.createDirectory(
@@ -80,7 +80,30 @@ struct Install: ParsableCommand {
         print("✓ launch-at-login installed")
         print("  plist:  \(url.path)")
         print("  binary: \(binary)")
-        print("  logs:   /tmp/parrot.out.log, /tmp/parrot.err.log")
+        print("  logs:   \(standardOutput.path), \(standardError.path)")
+
+        let legacy = DoctorReport.legacyPrivacyArtifactPaths.filter {
+            FileManager.default.fileExists(atPath: $0)
+        }
+        if !legacy.isEmpty {
+            print("  privacy: old /tmp artifacts remain; run `parrot doctor` for cleanup paths")
+        }
+    }
+
+    static func agentPropertyList(
+        binary: String,
+        standardOutput: URL = PrivateStorage.standardOutputLogURL,
+        standardError: URL = PrivateStorage.standardErrorLogURL
+    ) -> [String: Any] {
+        [
+            "Label": Self.label,
+            "ProgramArguments": [binary, "run", "--skip-doctor"],
+            "RunAtLoad": true,
+            "KeepAlive": ["SuccessfulExit": false] as [String: Any],
+            "ProcessType": "Interactive",
+            "StandardOutPath": standardOutput.path,
+            "StandardErrorPath": standardError.path,
+        ]
     }
 
     private func removeAgent() throws {

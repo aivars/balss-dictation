@@ -14,7 +14,8 @@ personalization:
    their desired spellings are supplied to Whisper as decoding hints.
 
 Parrot does not observe subsequent keyboard edits, retain audio, keep transcript
-history, or train a personalized acoustic model.
+history, or train a personalized acoustic model by default. The explicit
+`--echo-transcripts` and `--dump-wav` diagnostics are the only retention paths.
 
 ## Package shape
 
@@ -32,6 +33,7 @@ Sources/parrot/
   Languages/          catalog, preferences, and selection policy
   Models/             transcription model registry
   Personalization/    explicit correction persistence and application
+  Privacy/            redacted logging and restricted user file storage
   Transcription/      protocol and WhisperKit implementation
   UI/                 menu bar and recording overlay
   Parrot.swift        CLI parsing and lifecycle wiring
@@ -49,7 +51,8 @@ Sources/parrot/
    containing text plus its language code.
 7. `CorrectionStore` applies corrections for that language.
 8. `TextInjector` inserts the resulting text at the current cursor.
-9. The language and correction state are persisted for future dictations.
+9. The language and correction state are persisted for future dictations;
+   completion logs retain timing and character count, not transcript text.
 
 ## Language selection
 
@@ -85,8 +88,13 @@ language + misheard phrase -> desired phrase
 
 At inference time:
 
-- Desired phrases for currently monitored languages are tokenized and passed
-  through `DecodingOptions.promptTokens`.
+- An automatic pass receives global hints plus desired phrases for every
+  monitored language. A pinned pass receives global hints plus only that
+  language's phrases.
+- Global hints come first and corrections within each language are newest
+  first. The combined list is capped at 64 entries and trimmed from the
+  lowest-priority end to WhisperKit's 111-token decoder-prompt limit before it
+  is passed through `DecodingOptions.promptTokens`.
 - Saved replacements are applied case-insensitively at phrase boundaries after
   transcription.
 - Longer matches win, and placeholders prevent one replacement from cascading
@@ -95,13 +103,17 @@ At inference time:
 
 The prompt-hint layer can improve Whisper's choice of uncommon names. The
 post-transcription replacement supplies deterministic behavior when recognition
-still returns the known wrong phrase.
+still returns the known wrong phrase. A non-empty prompt disables WhisperKit's
+prefill cache and can therefore add transcription latency; an empty correction
+store passes `nil` and keeps baseline decoding.
 
 ## Persistence
 
 ```text
 ~/.config/parrot/languages.json    monitored and last-used languages
 ~/.config/parrot/corrections.json explicit personal corrections
+~/Library/Logs/parrot/             transcript-free operational logs
+~/Library/Caches/parrot/           opt-in latest debug recording
 ```
 
 WhisperKit model downloads use:
@@ -142,16 +154,21 @@ Launch-at-login uses the installed executable through a LaunchAgent.
 ## Privacy boundary
 
 Transcription and correction application are local. Corrections contain only
-the phrases the user explicitly submits. Parrot does not:
+the phrases the user explicitly submits. Completion logs contain duration and
+character count, live inside a `0700` user directory, and are `0600` files.
+Parrot does not, by default:
 
 - upload audio or corrections
 - inspect nearby screen text
 - monitor how inserted text is edited
 - retain a transcript log
+- retain recorded audio
 - automatically contribute training data
 
 Those exclusions keep learning understandable and reversible, at the cost of
-less adaptation than a cloud dictation service.
+less adaptation than a cloud dictation service. `--echo-transcripts` and
+`--dump-wav` opt into the two retention paths explicitly; the LaunchAgent uses
+neither. `parrot doctor` reports legacy `/tmp` artifacts without deleting them.
 
 ## Verification
 
@@ -161,6 +178,8 @@ The automated tests cover:
 - last-language selection and monitored fallbacks
 - correction validation, persistence, language scoping, boundaries, and update
   behavior
+- decoder-hint language scoping, priority preservation, and token bounds
+- transcript redaction plus private log and debug-audio permissions
 - transcript sanitization
 
 Microphone routing, macOS permissions, model download, real speech quality, and

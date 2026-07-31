@@ -122,8 +122,8 @@ final class AudioCapture {
 // MARK: - WAV writer (for debugging M3 captures)
 
 enum WAVWriter {
-    /// Write Float32 mono samples as 16-bit PCM WAV to `path`.
-    static func write(samples: [Float], sampleRate: Int, to path: String) throws {
+    /// Write Float32 mono samples as a private 16-bit PCM WAV.
+    static func write(samples: [Float], sampleRate: Int, to url: URL) throws {
         let bytesPerSample = 2
         let dataSize = samples.count * bytesPerSample
 
@@ -148,7 +148,9 @@ enum WAVWriter {
             data.append(uint16LE(UInt16(bitPattern: i)))
         }
 
-        try data.write(to: URL(fileURLWithPath: path))
+        try PrivateStorage.preparePrivateDirectory(url.deletingLastPathComponent())
+        try data.write(to: url, options: .atomic)
+        try PrivateStorage.secureExistingFile(url)
     }
 
     private static func uint32LE(_ v: UInt32) -> Data {

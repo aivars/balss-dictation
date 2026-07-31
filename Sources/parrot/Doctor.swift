@@ -21,7 +21,28 @@ enum DoctorReport {
             checkMicrophone(),
             checkAccessibility(),
             checkFnKeyMapping(),
+            checkLegacyPrivacyArtifacts(),
         ]
+    }
+
+    static let legacyPrivacyArtifactPaths = [
+        "/tmp/parrot.out.log",
+        "/tmp/parrot.err.log",
+        "/tmp/parrot-last.wav",
+    ]
+
+    static func checkLegacyPrivacyArtifacts(
+        fileExists: (String) -> Bool = FileManager.default.fileExists(atPath:)
+    ) -> Check {
+        let existing = legacyPrivacyArtifactPaths.filter(fileExists)
+        guard !existing.isEmpty else {
+            return Check(name: "legacy privacy files", status: .ok, remediation: nil)
+        }
+        return Check(
+            name: "legacy privacy files",
+            status: .warn("old transcript or audio files remain in /tmp"),
+            remediation: "review and remove: \(existing.joined(separator: ", "))"
+        )
     }
 
     static func checkMicrophone() -> Check {
