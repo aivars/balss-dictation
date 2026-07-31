@@ -8,7 +8,7 @@ struct SpeechLanguage: Hashable, Identifiable, Sendable {
 }
 
 enum LanguageCatalog {
-    static let defaultCodes = ["en", "lv"]
+    static let defaultCodes = ["en"]
 
     // Whisper's multilingual tokenizer language set.
     private static let codes = [

@@ -53,8 +53,9 @@ Sources/parrot/
 
 ## Language selection
 
-The multilingual model can represent all 99 Whisper language tokens. The user
-chooses a monitored subset, English and Latvian by default.
+The multilingual model can represent all 99 Whisper language tokens. `parrot
+setup` asks the user to choose a monitored subset. A fresh non-interactive
+configuration falls back to English only.
 
 - One monitored language: force that language and skip detection.
 - Multiple languages: run Whisper language detection.

@@ -21,3 +21,9 @@ func catalogIncludesEnglishLatvianAndWhisperLanguageSet() {
     #expect(LanguageCatalog.supportedCodes.contains("lv"))
     #expect(LanguageCatalog.supportedCodes.count == 99)
 }
+
+@Test
+func freshInstallFallsBackToEnglishOnly() {
+    #expect(LanguageCatalog.defaultCodes == ["en"])
+    #expect(LanguagePreferences.default.monitoredCodes == ["en"])
+}

@@ -5,12 +5,20 @@ import Foundation
 
 struct Setup: ParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Walk through first-run permission setup."
+        abstract: "Choose monitored languages and configure permissions."
     )
+
+    @Option(
+        name: .long,
+        help: "Comma-separated language codes to monitor without prompting (for example: en,lv,de)."
+    )
+    var languages: String?
 
     func run() throws {
         print("parrot setup")
         print("============")
+        print()
+        try configureLanguages()
         print()
         print("Parrot needs two permissions:")
         print("  1. Accessibility — to detect the Fn key globally and inject text at the cursor.")
@@ -24,6 +32,69 @@ struct Setup: ParsableCommand {
         try waitForMicrophone()
         print()
         print("✓ all set. Run `parrot` to start the daemon.")
+    }
+
+    private func configureLanguages() throws {
+        let store = LanguagePreferencesStore()
+        let current: LanguagePreferences
+        do {
+            current = try store.load()
+        } catch {
+            print("! couldn't load the existing language selection: \(error)")
+            print("  using English until a new selection is saved")
+            current = .default
+        }
+
+        print("Choose the languages Parrot should monitor.")
+        print("Use comma-separated Whisper/ISO language codes, such as en,lv,de.")
+
+        if let languages {
+            do {
+                try saveLanguages(languages, current: current, store: store)
+                return
+            } catch let error as LanguageSelectionError {
+                throw ValidationError(error.localizedDescription)
+            }
+        }
+
+        while true {
+            let existing = current.monitoredCodes.joined(separator: ",")
+            FileHandle.standardOutput.write(
+                Data("Monitored language codes [\(existing)]: ".utf8)
+            )
+
+            guard let input = readLine() else {
+                print()
+                try saveLanguages(existing, current: current, store: store)
+                return
+            }
+
+            let selection = input.trimmingCharacters(in: .whitespacesAndNewlines)
+            do {
+                try saveLanguages(
+                    selection.isEmpty ? existing : selection,
+                    current: current,
+                    store: store
+                )
+                return
+            } catch let error as LanguageSelectionError {
+                print("✗ \(error.localizedDescription). Try again.")
+            }
+        }
+    }
+
+    private func saveLanguages(
+        _ selection: String,
+        current: LanguagePreferences,
+        store: LanguagePreferencesStore
+    ) throws {
+        let monitoredCodes = try LanguageCatalog.parse(selection)
+        let updated = LanguagePreferences(
+            monitoredCodes: monitoredCodes,
+            lastUsedCode: current.lastUsedCode
+        )
+        try store.save(updated)
+        print("✓ monitored languages: \(monitoredCodes.joined(separator: ", "))")
     }
 
     private func waitForAccessibility() throws {

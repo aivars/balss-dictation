@@ -9,7 +9,7 @@ at the cursor.
 
 ## What this fork adds
 
-- English and Latvian monitored by default
+- Monitored-language selection during first-run setup
 - Selection from all 99 languages supported by multilingual Whisper
 - A small preference for the language used by the previous dictation
 - Per-language personal corrections
@@ -33,8 +33,7 @@ Transcription uses WhisperKit and Core ML. Audio does not leave the Mac.
 ## Install this fork
 
 ```sh
-git clone --branch feature/multilingual-dictation \
-  https://github.com/aivars/parrot.git
+git clone https://github.com/aivars/parrot.git
 cd parrot
 swift build -c release
 sudo install -m 755 .build/release/parrot /usr/local/bin/parrot
@@ -64,13 +63,18 @@ languages, and personalization actions.
 
 ## Languages
 
-English and Latvian are selected initially. Use **Monitored languages** in the
-menu bar to add or remove languages. At least one must remain selected.
+`parrot setup` asks which languages to monitor. Enter comma-separated language
+codes such as `en,lv,de`; pressing Return keeps the selection shown in brackets.
+English is the fallback for a fresh non-interactive setup.
+
+Use **Monitored languages** in the menu bar to change the selection later. At
+least one language must remain selected.
 
 You can also set the list from the command line:
 
 ```sh
 parrot --languages en,lv,de
+parrot setup --languages en,lv,de
 ```
 
 With one monitored language, Parrot skips language detection and transcribes
@@ -129,7 +133,7 @@ available, but they cannot monitor non-English languages.
 
 ```sh
 parrot                                 # run in the foreground
-parrot setup                           # request required permissions
+parrot setup                           # choose languages and request permissions
 parrot doctor                          # check permissions and fn configuration
 parrot install --launch-at-login       # install the LaunchAgent
 parrot install --uninstall             # remove the LaunchAgent
