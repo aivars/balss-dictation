@@ -102,62 +102,14 @@ actor WhisperKitTranscriber: Transcriber {
                 vocabularyHints: vocabularyHints
             )
 
-            if !monitored.contains(automatic.language ?? "") {
-                let detection = try await pipeline.detectLangauge(audioArray: audio)
-                let probabilities = Dictionary(
-                    uniqueKeysWithValues: detection.langProbs.map {
-                        ($0.key.lowercased(), $0.value)
-                    }
-                )
-                guard let monitoredLanguage = LanguagePolicy.selectMonitoredLanguage(
-                    probabilities: probabilities,
-                    detected: detection.language.lowercased(),
-                    lastUsed: previous,
-                    monitored: monitored
-                ) else {
-                    throw TranscriberError.noMonitoredLanguage
-                }
-                chosen = try await transcribePass(
-                    audio,
-                    pipeline: pipeline,
-                    language: monitoredLanguage,
-                    detectLanguage: false,
-                    vocabularyHints: vocabularyHints
-                )
-                decision = automatic.language.map {
-                    "monitored fallback over \($0)"
-                } ?? "monitored fallback"
-            } else if let alternativeLanguage = LanguagePolicy.comparisonLanguage(
-                detected: automatic.language,
-                lastUsed: previous,
-                monitored: monitored
-            ) {
-                let alternative = try await transcribePass(
-                    audio,
-                    pipeline: pipeline,
-                    language: alternativeLanguage,
-                    detectLanguage: false,
-                    vocabularyHints: vocabularyHints
-                )
-                let chosenLanguage = LanguagePolicy.chooseLanguage(
-                    detected: automatic.language,
-                    detectedScore: automatic.confidence,
-                    alternative: alternativeLanguage,
-                    alternativeScore: alternative.confidence,
-                    lastUsed: previous,
-                    monitored: monitored
-                )
-                if chosenLanguage == automatic.language {
-                    chosen = automatic
-                    decision = "detected"
-                } else {
-                    chosen = alternative
-                    decision = automatic.language.map { "preferred over \($0)" } ?? "monitored fallback"
-                }
-            } else {
-                chosen = automatic
-                decision = "detected"
-            }
+            (chosen, decision) = await refine(
+                audio,
+                pipeline: pipeline,
+                automatic: automatic,
+                monitored: monitored,
+                previous: previous,
+                vocabularyHints: vocabularyHints
+            )
         }
 
         let text = Self.sanitize(chosen.text)
@@ -201,13 +153,121 @@ actor WhisperKitTranscriber: Transcriber {
         )
     }
 
+    /// Hardening adapted from Karniej/ara-parrot (MIT): a language refinement
+    /// may improve the selected language, but it must never lose a transcript
+    /// that the automatic pass already produced.
+    private func refine(
+        _ audio: [Float],
+        pipeline: WhisperKit,
+        automatic: PassResult,
+        monitored: [String],
+        previous: String?,
+        vocabularyHints: [String]
+    ) async -> (PassResult, String) {
+        do {
+            if !monitored.contains(automatic.language ?? "") {
+                // WhisperKit's standalone `detectLangauge` currently reports
+                // only its top language, not a useful distribution. Calling
+                // it would repeat mel/encoder work without helping rank the
+                // monitored set, so degrade directly to session context.
+                guard let monitoredLanguage = previous ?? monitored.first else {
+                    return (automatic, "detected")
+                }
+                let candidate = try await transcribePass(
+                    audio,
+                    pipeline: pipeline,
+                    language: monitoredLanguage,
+                    detectLanguage: false,
+                    vocabularyHints: vocabularyHints
+                )
+                return refinedResult(
+                    automatic,
+                    candidate: candidate,
+                    decision: automatic.language.map {
+                        "monitored fallback over \($0)"
+                    } ?? "monitored fallback"
+                )
+            }
+
+            guard let alternativeLanguage = LanguagePolicy.comparisonLanguage(
+                detected: automatic.language,
+                lastUsed: previous,
+                monitored: monitored
+            ) else {
+                return (automatic, "detected")
+            }
+
+            let alternative = try await transcribePass(
+                audio,
+                pipeline: pipeline,
+                language: alternativeLanguage,
+                detectLanguage: false,
+                vocabularyHints: vocabularyHints
+            )
+            let chosenLanguage = LanguagePolicy.chooseLanguage(
+                detected: automatic.language,
+                detectedScore: automatic.confidence,
+                alternative: alternativeLanguage,
+                alternativeScore: alternative.confidence,
+                lastUsed: previous,
+                monitored: monitored
+            )
+            guard chosenLanguage != automatic.language else {
+                return (automatic, "detected")
+            }
+            return refinedResult(
+                automatic,
+                candidate: alternative,
+                decision: automatic.language.map {
+                    "preferred over \($0)"
+                } ?? "monitored fallback"
+            )
+        } catch {
+            FileHandle.standardError.write(Data(
+                "  language refinement failed (\(type(of: error))); keeping the automatic pass\n"
+                    .utf8
+            ))
+            return (automatic, "detected")
+        }
+    }
+
+    private func refinedResult(
+        _ automatic: PassResult,
+        candidate: PassResult,
+        decision: String
+    ) -> (PassResult, String) {
+        Self.shouldUseRefinedText(candidate.text, over: automatic.text)
+            ? (candidate, decision)
+            : (automatic, "detected — refinement transcribed nothing")
+    }
+
+    static func shouldUseRefinedText(_ candidate: String, over automatic: String) -> Bool {
+        !sanitize(candidate).isEmpty || sanitize(automatic).isEmpty
+    }
+
     private static func dominantLanguage(in results: [TranscriptionResult]) -> String? {
         let languages = results
             .map { $0.language.lowercased() }
             .filter { !$0.isEmpty }
-        let counts = Dictionary(grouping: languages, by: { $0 })
-            .mapValues(\.count)
-        return counts.max { lhs, rhs in lhs.value < rhs.value }?.key
+        return dominantLanguage(in: languages)
+    }
+
+    /// Ties go to the earliest reported window. Dictionary iteration order is
+    /// not stable enough to decide identical audio differently across runs.
+    static func dominantLanguage(in languages: [String]) -> String? {
+        let languages = languages.map { $0.lowercased() }.filter { !$0.isEmpty }
+        var counts: [String: Int] = [:]
+        for language in languages {
+            counts[language, default: 0] += 1
+        }
+
+        var best: String?
+        var bestCount = 0
+        for language in languages where counts[language, default: 0] > bestCount {
+            best = language
+            bestCount = counts[language, default: 0]
+        }
+        return best
     }
 
     private static func confidenceScore(_ results: [TranscriptionResult]) -> Float {
@@ -280,5 +340,4 @@ actor WhisperKitTranscriber: Transcriber {
 enum TranscriberError: Error {
     case missingEngineID
     case notLoaded
-    case noMonitoredLanguage
 }

@@ -246,7 +246,9 @@ struct Run: ParsableCommand {
                                 if let languageCode = transcript.languageCode {
                                     var updated = (try? preferencesStore.load())
                                         ?? initialLanguagePreferences
-                                    if updated.monitoredCodes.contains(languageCode) {
+                                    if updated.monitoredCodes.contains(languageCode),
+                                       updated.lastUsedCode != languageCode
+                                    {
                                         updated.lastUsedCode = languageCode
                                         do {
                                             try preferencesStore.save(updated)

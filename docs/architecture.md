@@ -62,8 +62,12 @@ configuration falls back to English only.
 - Same result as the previous dictation: accept the automatic pass.
 - Different monitored result: compare it with a forced pass in the previous
   language using duration-weighted segment log probabilities.
-- Result outside the monitored set: use Whisper's language-probability table to
-  select the strongest monitored candidate and transcribe in that language.
+- Result outside the monitored set: transcribe again in the previous language,
+  or the first monitored language when there is no session history. WhisperKit's
+  standalone detector currently exposes only its top result, not a distribution
+  that can rank the monitored set, so Parrot avoids that redundant encoder pass.
+- A failed or empty refinement never replaces the automatic transcript, and
+  tied multi-window language results resolve to the earliest window.
 
 `LanguagePolicy.lastLanguageBias` is intentionally modest. It resolves close
 cases without preventing an obvious language switch.

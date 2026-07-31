@@ -158,4 +158,9 @@ This fork keeps `digimata/parrot` configured as the `upstream` Git remote. The
 multilingual implementation is being kept separable so an upstream-friendly
 version can preserve Parrot's smaller English model as its default.
 
+Language-refinement safeguards incorporate findings from
+[Karniej/ara-parrot](https://github.com/Karniej/ara-parrot), which adapted the
+original monitored-language policy from this fork and published its validation
+notes under the same MIT license.
+
 Parrot is licensed under the MIT License.
