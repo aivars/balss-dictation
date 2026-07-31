@@ -7,6 +7,7 @@ actor WhisperKitTranscriber: Transcriber {
     private var pipeline: WhisperKit?
     private var monitoredLanguages: [String]
     private var lastUsedLanguage: String?
+    private var vocabularyHintsByLanguage: [String: [String]] = [:]
 
     init(
         model: TranscriptionModel,
@@ -19,6 +20,18 @@ actor WhisperKitTranscriber: Transcriber {
         self.lastUsedLanguage = lastUsedLanguage
     }
 
+    /// WhisperKit's default cache lives under `~/Documents`, which a
+    /// LaunchAgent cannot access without an unnecessary Files and Folders
+    /// permission. Application Support is the appropriate home for daemon
+    /// model data.
+    static var modelCacheDirectory: URL {
+        let base = FileManager.default
+            .urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Application Support", isDirectory: true)
+        return base.appendingPathComponent("parrot", isDirectory: true)
+    }
+
     /// Loads the model into memory; downloads first if not already on disk.
     /// Call once at startup so the first hotkey press isn't blocked on model
     /// download/load.
@@ -28,7 +41,19 @@ actor WhisperKitTranscriber: Transcriber {
             throw TranscriberError.missingEngineID
         }
         FileHandle.standardError.write(Data("loading \(model.id)...\n".utf8))
-        let config = WhisperKitConfig(model: whisperKitID, verbose: false, prewarm: true, load: true)
+
+        let cache = Self.modelCacheDirectory
+        try FileManager.default.createDirectory(
+            at: cache,
+            withIntermediateDirectories: true
+        )
+        let config = WhisperKitConfig(
+            model: whisperKitID,
+            downloadBase: cache,
+            verbose: false,
+            prewarm: true,
+            load: true
+        )
         pipeline = try await WhisperKit(config)
         FileHandle.standardError.write(Data("✓ \(model.id) ready\n".utf8))
     }
@@ -41,12 +66,20 @@ actor WhisperKitTranscriber: Transcriber {
         }
     }
 
+    func updateVocabularyHints(_ hintsByLanguage: [String: [String]]) {
+        vocabularyHintsByLanguage = hintsByLanguage
+    }
+
     func transcribe(_ audio: [Float]) async throws -> Transcript {
         if pipeline == nil { try await warmUp() }
         guard let pipeline else { throw TranscriberError.notLoaded }
 
         let monitored = monitoredLanguages
         let previous = lastUsedLanguage.flatMap { monitored.contains($0) ? $0 : nil }
+        let vocabularyHints = Self.activeVocabularyHints(
+            vocabularyHintsByLanguage,
+            monitored: monitored
+        )
 
         let chosen: PassResult
         let decision: String
@@ -56,7 +89,8 @@ actor WhisperKitTranscriber: Transcriber {
                 audio,
                 pipeline: pipeline,
                 language: language,
-                detectLanguage: false
+                detectLanguage: false,
+                vocabularyHints: vocabularyHints
             )
             decision = "fixed"
         } else {
@@ -64,7 +98,8 @@ actor WhisperKitTranscriber: Transcriber {
                 audio,
                 pipeline: pipeline,
                 language: nil,
-                detectLanguage: true
+                detectLanguage: true,
+                vocabularyHints: vocabularyHints
             )
 
             if !monitored.contains(automatic.language ?? "") {
@@ -86,7 +121,8 @@ actor WhisperKitTranscriber: Transcriber {
                     audio,
                     pipeline: pipeline,
                     language: monitoredLanguage,
-                    detectLanguage: false
+                    detectLanguage: false,
+                    vocabularyHints: vocabularyHints
                 )
                 decision = automatic.language.map {
                     "monitored fallback over \($0)"
@@ -100,7 +136,8 @@ actor WhisperKitTranscriber: Transcriber {
                     audio,
                     pipeline: pipeline,
                     language: alternativeLanguage,
-                    detectLanguage: false
+                    detectLanguage: false,
+                    vocabularyHints: vocabularyHints
                 )
                 let chosenLanguage = LanguagePolicy.chooseLanguage(
                     detected: automatic.language,
@@ -139,11 +176,17 @@ actor WhisperKitTranscriber: Transcriber {
         _ audio: [Float],
         pipeline: WhisperKit,
         language: String?,
-        detectLanguage: Bool
+        detectLanguage: Bool,
+        vocabularyHints: [String]
     ) async throws -> PassResult {
+        let promptTokens = Self.promptTokens(
+            for: vocabularyHints,
+            tokenizer: pipeline.tokenizer
+        )
         let options = DecodingOptions(
             language: language,
-            detectLanguage: detectLanguage
+            detectLanguage: detectLanguage,
+            promptTokens: promptTokens
         )
         let results = try await pipeline.transcribe(
             audioArray: audio,
@@ -179,6 +222,34 @@ actor WhisperKitTranscriber: Transcriber {
             totalWeight += weight
         }
         return totalWeight > 0 ? weightedScore / totalWeight : -.infinity
+    }
+
+    private static func activeVocabularyHints(
+        _ hintsByLanguage: [String: [String]],
+        monitored: [String]
+    ) -> [String] {
+        let keys = [CorrectionStore.globalLanguageKey] + monitored
+        var seen = Set<String>()
+        var hints: [String] = []
+
+        for key in keys {
+            for hint in hintsByLanguage[key] ?? [] {
+                let normalized = hint.lowercased()
+                guard seen.insert(normalized).inserted else { continue }
+                hints.append(hint)
+                if hints.count == 64 { return hints }
+            }
+        }
+        return hints
+    }
+
+    private static func promptTokens(
+        for vocabularyHints: [String],
+        tokenizer: WhisperTokenizer?
+    ) -> [Int]? {
+        guard !vocabularyHints.isEmpty, let tokenizer else { return nil }
+        let prompt = vocabularyHints.joined(separator: ", ") + "."
+        return Array(tokenizer.encode(text: prompt).suffix(128))
     }
 
     /// Strip Whisper's non-speech bracket tokens ([BLANK_AUDIO], [MUSIC],

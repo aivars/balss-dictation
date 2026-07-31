@@ -72,6 +72,11 @@ struct Run: ParsableCommand {
             }
         }
 
+        let correctionStore = CorrectionStore()
+        if let warning = correctionStore.startupWarning {
+            FileHandle.standardError.write(Data("warning: \(warning)\n".utf8))
+        }
+
         let chosenModel: TranscriptionModel
         if let id = model {
             guard let m = ModelRegistry.find(id) else {
@@ -111,6 +116,8 @@ struct Run: ParsableCommand {
         var warmupError: Error?
         Task.detached {
             do {
+                let hints = await correctionStore.vocabularyHintsByLanguage()
+                await transcriber.updateVocabularyHints(hints)
                 try await transcriber.warmUp()
             } catch {
                 warmupError = error
@@ -141,32 +148,40 @@ struct Run: ParsableCommand {
                 lastLanguage: languagePreferences.lastUsedCode,
                 availableLanguages: chosenModel.isMultilingual
                     ? LanguageCatalog.all
-                    : LanguageCatalog.all.filter { $0.code == "en" }
-            ) { monitoredCodes in
-                var updated = (try? preferencesStore.load()) ?? initialLanguagePreferences
-                updated.monitoredCodes = monitoredCodes
-                if let lastUsedCode = updated.lastUsedCode,
-                   !monitoredCodes.contains(lastUsedCode)
-                {
-                    updated.lastUsedCode = nil
-                }
-                do {
-                    try preferencesStore.save(updated)
-                } catch {
-                    FileHandle.standardError.write(Data(
-                        "warning: couldn't save language preferences: \(error)\n".utf8
-                    ))
-                }
-                Task {
+                    : LanguageCatalog.all.filter { $0.code == "en" },
+                correctionsFileURL: CorrectionStore.defaultURL,
+                onLanguagesChanged: { monitoredCodes in
+                    var updated = (try? preferencesStore.load())
+                        ?? initialLanguagePreferences
+                    updated.monitoredCodes = monitoredCodes
+                    if let lastUsedCode = updated.lastUsedCode,
+                       !monitoredCodes.contains(lastUsedCode)
+                    {
+                        updated.lastUsedCode = nil
+                    }
                     do {
-                        try await transcriber.updateMonitoredLanguages(monitoredCodes)
+                        try preferencesStore.save(updated)
                     } catch {
                         FileHandle.standardError.write(Data(
-                            "warning: couldn't update monitored languages: \(error)\n".utf8
+                            "warning: couldn't save language preferences: \(error)\n".utf8
                         ))
                     }
+                    Task {
+                        do {
+                            try await transcriber.updateMonitoredLanguages(monitoredCodes)
+                        } catch {
+                            FileHandle.standardError.write(Data(
+                                "warning: couldn't update monitored languages: \(error)\n".utf8
+                            ))
+                        }
+                    }
+                },
+                onCorrection: { draft in
+                    try await correctionStore.learn(draft)
+                    let hints = await correctionStore.vocabularyHintsByLanguage()
+                    await transcriber.updateVocabularyHints(hints)
                 }
-            }
+            )
         }
 
         do {
@@ -214,13 +229,20 @@ struct Run: ParsableCommand {
                         let started = Date()
                         do {
                             let transcript = try await transcriber.transcribe(samples)
+                            let correctedText = await correctionStore.apply(
+                                to: transcript.text,
+                                languageCode: transcript.languageCode
+                            )
                             let elapsed = Date().timeIntervalSince(started)
                             FileHandle.standardError.write(Data(
-                                String(format: "→ %.2fs · %@\n", elapsed, transcript.text).utf8
+                                String(format: "→ %.2fs · %@\n", elapsed, correctedText).utf8
                             ))
                             await MainActor.run {
-                                TextInjector.inject(transcript.text)
-                                menuBar.setLastLanguage(transcript.languageCode)
+                                TextInjector.inject(correctedText)
+                                menuBar.setLastTranscript(
+                                    correctedText,
+                                    languageCode: transcript.languageCode
+                                )
                                 if let languageCode = transcript.languageCode {
                                     var updated = (try? preferencesStore.load())
                                         ?? initialLanguagePreferences

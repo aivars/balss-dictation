@@ -1,73 +1,157 @@
-# parrot
+# Parrot — multilingual personalization fork
 
-A minimal macOS dictation daemon. Push-to-talk, on-device transcription, text inserted at the cursor.
+An experimental fork of [digimata/parrot](https://github.com/digimata/parrot):
+minimal push-to-talk dictation for macOS, with automatic language selection and
+local correction learning.
 
-## Install
+Hold `fn`, speak, and release. Parrot transcribes on-device and inserts the text
+at the cursor.
+
+## What this fork adds
+
+- English and Latvian monitored by default
+- Selection from all 99 languages supported by multilingual Whisper
+- A small preference for the language used by the previous dictation
+- Per-language personal corrections
+- Corrected vocabulary fed back into Whisper as decoding hints
+- Model storage under Application Support so launch-at-login does not require
+  access to `~/Documents`
+
+This is a development fork, not an official Parrot release. The upstream
+installer installs upstream Parrot and does **not** contain these features.
+
+## Requirements
+
+- macOS 14 or newer
+- Apple Silicon
+- Swift toolchain/Xcode capable of building the package
+- Approximately 1.62 GB for Whisper Large v3 Turbo
+- Microphone and Accessibility permissions
+
+Transcription uses WhisperKit and Core ML. Audio does not leave the Mac.
+
+## Install this fork
 
 ```sh
-curl -fsSL https://digimata.github.io/parrot/install.sh | sh
-parrot setup                       # grants mic + accessibility, downloads the model
-parrot install --launch-at-login   # optional — runs in the background on login
+git clone --branch feature/multilingual-dictation \
+  https://github.com/aivars/parrot.git
+cd parrot
+swift build -c release
+sudo install -m 755 .build/release/parrot /usr/local/bin/parrot
+
+parrot setup
+parrot
 ```
 
-**Requires:** macOS 14+ on Apple Silicon (M1 or newer). Transcription runs on the Apple Neural Engine via CoreML — so the installer refuses to run on Intel.
+The first run downloads and prepares the multilingual model. Model files are
+stored below `~/Library/Application Support/parrot`.
 
-The installer drops the binary in `/usr/local/bin/parrot`. Builds are unsigned for now, so the installer strips the quarantine xattr — once you've inspected the script you'll see exactly what it does.
-
-## How to use
-
-1. **Run it.** Either `parrot install --launch-at-login` (daemonized, runs forever, lives in the menu bar), or `parrot` in any terminal tab.
-2. **Click into the text field you want to dictate into** — Messages, the address bar, a Slack thread, anywhere a cursor blinks.
-3. **Hold the `fn` key, speak, release.** A small pill appears at the bottom of the screen while the mic is hot.
-4. **The transcript types itself in at the cursor** when you release.
-
-The multilingual model detects the spoken language for each dictation. English
-and Latvian are monitored by default. Use the bird menu in the macOS menu bar
-to add or remove any of Whisper's 99 supported languages.
-
-Parrot remembers the language selected for the previous dictation. When a new
-language detection is close, the previous language gets a small preference;
-a clearly stronger detection still switches languages automatically.
-
-That's it. There is no record button, no stop button, no "send" — `fn` is the whole interface.
-
-> **Note:** on most modern Macs the `fn` key is the bottom-left key. If yours is set to "Change input source" or "Show emoji & symbols," `parrot setup` will tell you how to flip it back to plain `fn`.
-
-## CLI
+To start Parrot automatically:
 
 ```sh
-parrot                                 # run in the foreground (^C to quit)
-parrot setup                           # one-time setup: permissions + model download
-parrot install --launch-at-login       # register a LaunchAgent (background daemon)
+parrot install --launch-at-login
+```
+
+## Dictation
+
+1. Start `parrot`.
+2. Focus any editable text field.
+3. Hold `fn`, speak, and release.
+4. Parrot inserts the transcript at the cursor.
+
+The menu-bar bird shows the current state, last detected language, monitored
+languages, and personalization actions.
+
+## Languages
+
+English and Latvian are selected initially. Use **Monitored languages** in the
+menu bar to add or remove languages. At least one must remain selected.
+
+You can also set the list from the command line:
+
+```sh
+parrot --languages en,lv,de
+```
+
+With one monitored language, Parrot skips language detection and transcribes
+directly in that language. With multiple languages, it detects each dictation.
+If two candidates are close, the last successfully used language gets a modest
+preference; a clearly stronger candidate still wins.
+
+Language preferences are stored at:
+
+```text
+~/.config/parrot/languages.json
+```
+
+## Personal corrections
+
+Parrot does not retrain Whisper or continuously record your voice. It learns
+only corrections you explicitly save:
+
+1. Dictate normally.
+2. Open the menu-bar bird.
+3. Choose **Correct last dictation…**
+4. Shorten **Misheard** to the recurring wrong word or phrase.
+5. Enter the desired spelling and choose **Learn**.
+
+Future transcripts in that language receive two improvements:
+
+- The saved wrong phrase is replaced reliably after transcription.
+- The desired vocabulary is supplied to Whisper as a recognition hint.
+
+Saving the same misheard phrase again updates its correction. Corrections are
+kept locally at:
+
+```text
+~/.config/parrot/corrections.json
+```
+
+Use **Open corrections file…** to inspect or back it up. Manual edits are read
+the next time Parrot starts. No audio or transcript history is stored.
+
+This is deliberately smaller and more private than services that learn from
+cloud history, screen context, or shared model training. It improves recurring
+names and phrases, but it is not personalized acoustic-model training.
+
+## Models
+
+```sh
+parrot models list
+parrot models download whisper-large-v3-turbo
+parrot --model whisper-large-v3-turbo
+```
+
+The multilingual model is the default in this fork. English-only models remain
+available, but they cannot monitor non-English languages.
+
+## Other commands
+
+```sh
+parrot                                 # run in the foreground
+parrot setup                           # request required permissions
+parrot doctor                          # check permissions and fn configuration
+parrot install --launch-at-login       # install the LaunchAgent
 parrot install --uninstall             # remove the LaunchAgent
-parrot doctor                          # check permissions + fn key setting
-parrot models list                     # list available models
-parrot models download <id>            # pre-download a model
-parrot --languages en,lv,de             # override and save monitored languages
-parrot --model whisper-large-v3-turbo  # multilingual model (the default)
-parrot --no-overlay                    # disable the bottom-of-screen pill
+parrot --no-overlay                    # hide the recording overlay
+parrot --dump-wav                      # write the latest capture for debugging
 ```
 
-Language preferences are stored locally at
-`~/.config/parrot/languages.json`. At least one language must remain selected.
-Selecting a single language skips automatic detection and always transcribes
-in that language.
-
-## Stack
-
-- **Swift** — single SPM executable target
-- **WhisperKit** — Whisper inference via CoreML, ANE-accelerated
-- **AVAudioEngine** — mic capture
-- **CGEventTap** — global hotkey
-- **CGEvent** — text injection at cursor
-- **NSWindow** (borderless, click-through) — recording-indicator pill
-
-See [docs/architecture.md](docs/architecture.md) for design notes.
-
-## Build from source
+## Development
 
 ```sh
 swift build
 swift test
-.build/debug/parrot --help
+.build/debug/parrot run --help
 ```
+
+The package contains one macOS executable target and a Swift Testing target.
+See [docs/architecture.md](docs/architecture.md) for implementation notes.
+
+## Relationship to upstream
+
+This fork keeps `digimata/parrot` configured as the `upstream` Git remote. The
+multilingual implementation is being kept separable so an upstream-friendly
+version can preserve Parrot's smaller English model as its default.
+
+Parrot is licensed under the MIT License.

@@ -10,21 +10,29 @@ final class MenuBarController {
     private let stateLabel: NSMenuItem
     private let lastLanguageLabel: NSMenuItem
     private let monitoredLanguagesItem: NSMenuItem
+    private let correctLastItem: NSMenuItem
     private let modelID: String
+    private let correctionsFileURL: URL
     private let onLanguagesChanged: ([String]) -> Void
+    private let onCorrection: (CorrectionDraft) async throws -> Void
     private var monitoredCodes: Set<String>
     private var languageItems: [String: NSMenuItem] = [:]
+    private var lastTranscript: (text: String, languageCode: String?)?
 
     init(
         modelID: String,
         monitoredLanguages: [String],
         lastLanguage: String?,
         availableLanguages: [SpeechLanguage],
-        onLanguagesChanged: @escaping ([String]) -> Void
+        correctionsFileURL: URL,
+        onLanguagesChanged: @escaping ([String]) -> Void,
+        onCorrection: @escaping (CorrectionDraft) async throws -> Void
     ) {
         self.modelID = modelID
         self.monitoredCodes = Set(monitoredLanguages)
+        self.correctionsFileURL = correctionsFileURL
         self.onLanguagesChanged = onLanguagesChanged
+        self.onCorrection = onCorrection
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
         let menu = NSMenu()
@@ -55,6 +63,12 @@ final class MenuBarController {
         monitoredLanguagesItem.submenu = languagesMenu
         menu.addItem(monitoredLanguagesItem)
 
+        correctLastItem = NSMenuItem(
+            title: "Correct last dictation…",
+            action: #selector(correctLastClicked),
+            keyEquivalent: ""
+        )
+
         for language in availableLanguages {
             let item = NSMenuItem(
                 title: "\(language.displayName) (\(language.code))",
@@ -67,6 +81,20 @@ final class MenuBarController {
             languagesMenu.addItem(item)
             languageItems[language.code] = item
         }
+
+        menu.addItem(.separator())
+
+        correctLastItem.target = self
+        correctLastItem.isEnabled = false
+        menu.addItem(correctLastItem)
+
+        let openCorrections = NSMenuItem(
+            title: "Open corrections file…",
+            action: #selector(openCorrectionsClicked),
+            keyEquivalent: ""
+        )
+        openCorrections.target = self
+        menu.addItem(openCorrections)
 
         menu.addItem(.separator())
 
@@ -92,6 +120,12 @@ final class MenuBarController {
 
     func setLastLanguage(_ code: String?) {
         lastLanguageLabel.title = Self.lastLanguageTitle(code)
+    }
+
+    func setLastTranscript(_ text: String, languageCode: String?) {
+        lastTranscript = text.isEmpty ? nil : (text, languageCode)
+        correctLastItem.isEnabled = lastTranscript != nil
+        setLastLanguage(languageCode)
     }
 
     private func configureButton(recording: Bool) {
@@ -129,6 +163,65 @@ final class MenuBarController {
         NSApp.terminate(nil)
     }
 
+    @objc private func correctLastClicked() {
+        guard let lastTranscript else {
+            NSSound.beep()
+            return
+        }
+
+        let heardField = NSTextField(string: lastTranscript.text)
+        heardField.placeholderString = "Word or phrase Parrot misheard"
+        let replacementField = NSTextField(string: "")
+        replacementField.placeholderString = "What Parrot should use next time"
+
+        let grid = NSGridView(views: [
+            [NSTextField(labelWithString: "Misheard:"), heardField],
+            [NSTextField(labelWithString: "Replace with:"), replacementField],
+        ])
+        grid.rowSpacing = 8
+        grid.columnSpacing = 10
+        grid.column(at: 0).xPlacement = .trailing
+        heardField.widthAnchor.constraint(equalToConstant: 340).isActive = true
+
+        let languageName = lastTranscript.languageCode
+            .flatMap { LanguageCatalog.language(for: $0)?.displayName }
+            ?? "all languages"
+        let alert = NSAlert()
+        alert.messageText = "Teach Parrot a correction"
+        alert.informativeText = """
+        Shorten “Misheard” to the recurring word or phrase. This \(languageName) \
+        correction affects future dictations; it does not edit text already inserted.
+        """
+        alert.accessoryView = grid
+        alert.addButton(withTitle: "Learn")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = heardField
+
+        NSApp.activate(ignoringOtherApps: true)
+        heardField.selectText(nil)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        let draft = CorrectionDraft(
+            heard: heardField.stringValue,
+            replacement: replacementField.stringValue,
+            languageCode: lastTranscript.languageCode
+        )
+        let save = onCorrection
+        Task { [weak self] in
+            do {
+                try await save(draft)
+                self?.showTemporaryState("✓ correction learned")
+            } catch {
+                let errorAlert = NSAlert(error: error)
+                errorAlert.runModal()
+            }
+        }
+    }
+
+    @objc private func openCorrectionsClicked() {
+        NSWorkspace.shared.open(correctionsFileURL)
+    }
+
     @objc private func languageClicked(_ sender: NSMenuItem) {
         guard let code = sender.representedObject as? String else { return }
 
@@ -147,6 +240,14 @@ final class MenuBarController {
         }
         monitoredLanguagesItem.title = "Monitored languages (\(monitoredCodes.count))"
         onLanguagesChanged(monitoredCodes.sorted())
+    }
+
+    private func showTemporaryState(_ title: String) {
+        stateLabel.title = title
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, self.stateLabel.title == title else { return }
+            self.stateLabel.title = "idle · hold fn to dictate"
+        }
     }
 
     private static func lastLanguageTitle(_ code: String?) -> String {
