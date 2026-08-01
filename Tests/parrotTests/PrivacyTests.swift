@@ -101,6 +101,21 @@ func startupFailureSummaryIncludesOnlyHardFailures() {
 }
 
 @Test
+func conflictingFnMappingWarnsWithoutBlockingStartup() {
+    let check = DoctorReport.checkFnKeyMapping(value: 2)
+    let isFailure: Bool
+    if case .fail = check.status {
+        isFailure = true
+    } else {
+        isFailure = false
+    }
+
+    #expect(!isFailure)
+    #expect(DoctorReport.allOK([check]))
+    #expect(check.remediation?.contains("Do Nothing") == true)
+}
+
+@Test
 func doctorReportsLegacyTemporaryArtifactsWithoutDeletingThem() {
     let existing = Set(["/tmp/parrot.err.log", "/tmp/parrot-last.wav"])
     let check = DoctorReport.checkLegacyPrivacyArtifacts {

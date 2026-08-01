@@ -71,19 +71,30 @@ enum DoctorReport {
         if AXIsProcessTrusted() {
             return Check(name: "accessibility", status: .ok, remediation: nil)
         }
-        let parent = parentProcessName() ?? "your terminal"
+        let parent = parentProcessName()
+        let permissionTarget: String
+        if let parent, parent != "launchd" {
+            permissionTarget = "Balss or \(parent)"
+        } else {
+            permissionTarget = "Balss"
+        }
         return Check(
             name: "accessibility",
             status: .fail("not granted"),
-            remediation: "System Settings → Privacy & Security → Accessibility → enable Balss or \(parent)"
+            remediation: "System Settings → Privacy & Security → Accessibility → enable \(permissionTarget). If Balss is already on after a local rebuild, turn it off and on once."
         )
     }
 
     /// macOS routes Fn (🌐) to one of: Do Nothing / Change Input Source / Show Emoji / Start Dictation.
-    /// We need "Do Nothing" so Fn is a clean modifier.
+    /// "Do Nothing" gives Balss a clean modifier, but a conflicting mapping
+    /// should not prevent the menu-bar app from launching.
     static func checkFnKeyMapping() -> Check {
         let raw = readDefault(domain: "com.apple.HIToolbox", key: "AppleFnUsageType")
-        guard let raw, let value = Int(raw) else {
+        return checkFnKeyMapping(value: raw.flatMap(Int.init))
+    }
+
+    static func checkFnKeyMapping(value: Int?) -> Check {
+        guard let value else {
             return Check(
                 name: "fn key mapping",
                 status: .warn("unset — system default may intercept Fn"),
@@ -96,19 +107,19 @@ enum DoctorReport {
         case 1:
             return Check(
                 name: "fn key mapping",
-                status: .fail("set to Change Input Source"),
+                status: .warn("set to Change Input Source — Fn may be intercepted"),
                 remediation: "System Settings → Keyboard → Press 🌐 key to → Do Nothing"
             )
         case 2:
             return Check(
                 name: "fn key mapping",
-                status: .fail("set to Show Emoji & Symbols"),
+                status: .warn("set to Show Emoji & Symbols — Fn may be intercepted"),
                 remediation: "System Settings → Keyboard → Press 🌐 key to → Do Nothing"
             )
         case 3:
             return Check(
                 name: "fn key mapping",
-                status: .fail("set to Start Dictation"),
+                status: .warn("set to Start Dictation — Fn may be intercepted"),
                 remediation: "System Settings → Keyboard → Press 🌐 key to → Do Nothing"
             )
         default:
