@@ -12,24 +12,24 @@ enum PrivateStorage {
 
     static var logsDirectory: URL {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Logs/parrot", isDirectory: true)
+            .appendingPathComponent("Library/Logs/Balss", isDirectory: true)
     }
 
     static var standardOutputLogURL: URL {
-        logsDirectory.appendingPathComponent("parrot.out.log")
+        logsDirectory.appendingPathComponent("balss.out.log")
     }
 
     static var standardErrorLogURL: URL {
-        logsDirectory.appendingPathComponent("parrot.err.log")
+        logsDirectory.appendingPathComponent("balss.err.log")
     }
 
     static var cacheDirectory: URL {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Caches/parrot", isDirectory: true)
+            .appendingPathComponent("Library/Caches/Balss", isDirectory: true)
     }
 
     static var debugWAVURL: URL {
-        cacheDirectory.appendingPathComponent("parrot-last.wav")
+        cacheDirectory.appendingPathComponent("balss-last.wav")
     }
 
     static func preparePrivateDirectory(_ url: URL) throws {

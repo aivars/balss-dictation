@@ -36,18 +36,15 @@ final class LanguagePreferencesStore {
 
     func save(_ preferences: LanguagePreferences) throws {
         let preferences = try preferences.validated()
-        try FileManager.default.createDirectory(
-            at: fileURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
+        try PrivateStorage.preparePrivateDirectory(fileURL.deletingLastPathComponent())
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(preferences).write(to: fileURL, options: .atomic)
+        try PrivateStorage.secureExistingFile(fileURL)
     }
 
     static var defaultURL: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".config/parrot", isDirectory: true)
+        ProductIdentity.configurationDirectory
             .appendingPathComponent("languages.json")
     }
 }

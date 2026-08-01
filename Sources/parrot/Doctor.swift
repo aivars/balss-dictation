@@ -54,13 +54,13 @@ enum DoctorReport {
             return Check(
                 name: "microphone",
                 status: .warn("not yet requested — will prompt on first recording"),
-                remediation: "run parrot and hold Fn once; macOS will prompt"
+                remediation: "run Balss and hold Fn once; macOS will prompt"
             )
         case .denied, .restricted:
             return Check(
                 name: "microphone",
                 status: .fail("denied"),
-                remediation: "System Settings → Privacy & Security → Microphone → enable for your terminal"
+                remediation: "System Settings → Privacy & Security → Microphone → enable Balss"
             )
         @unknown default:
             return Check(name: "microphone", status: .fail("unknown state"), remediation: nil)
@@ -75,7 +75,7 @@ enum DoctorReport {
         return Check(
             name: "accessibility",
             status: .fail("not granted"),
-            remediation: "System Settings → Privacy & Security → Accessibility → enable for \(parent)"
+            remediation: "System Settings → Privacy & Security → Accessibility → enable Balss or \(parent)"
         )
     }
 
@@ -183,11 +183,27 @@ enum DoctorReport {
         }
     }
 
-    /// True only if every check passed cleanly (used by `parrot doctor` exit code).
+    /// True only if every check passed cleanly (used by `balss doctor` exit code).
     static func allClean(_ checks: [Check]) -> Bool {
         checks.allSatisfy {
             if case .ok = $0.status { return true }
             return false
         }
+    }
+
+    static func failed(_ checks: [Check], nameContains needle: String) -> Bool {
+        for check in checks where check.name.localizedCaseInsensitiveContains(needle) {
+            if case .fail = check.status { return true }
+        }
+        return false
+    }
+
+    static func failureSummary(_ checks: [Check]) -> String? {
+        let failures = checks.compactMap { check -> String? in
+            guard case let .fail(message) = check.status else { return nil }
+            let remediation = check.remediation.map { "\n   \($0)" } ?? ""
+            return "• \(check.name): \(message)\(remediation)"
+        }
+        return failures.isEmpty ? nil : failures.joined(separator: "\n\n")
     }
 }

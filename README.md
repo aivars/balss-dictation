@@ -1,197 +1,211 @@
-# Parrot — multilingual personalization fork
+<p align="right"><strong>English</strong> · <a href="README.lv.md">Latviski</a></p>
 
-An experimental fork of [digimata/parrot](https://github.com/digimata/parrot):
-minimal push-to-talk dictation for macOS, with automatic language selection and
-local correction learning.
+<p align="center">
+  <img src="docs/assets/balss-icon.png" width="168" alt="Balss app icon">
+</p>
 
-Hold `fn`, speak, and release. Parrot transcribes on-device and inserts the text
-at the cursor.
+<h1 align="center">Balss</h1>
 
-## What this fork adds
+<p align="center"><strong>Private multilingual dictation for macOS.</strong></p>
 
-- Monitored-language selection during first-run setup
-- Selection from all 99 languages supported by multilingual Whisper
-- A small preference for the language used by the previous dictation
-- Per-language personal corrections
-- Corrected vocabulary fed back into Whisper as decoding hints
-- Model storage under Application Support so launch-at-login does not require
-  access to `~/Documents`
-- Transcript-free operational logs and private debug-audio storage by default
+<p align="center">
+  Hold <kbd>fn</kbd>, speak naturally, release, and keep typing.<br>
+  Balss chooses from the languages you monitor and learns only the corrections you save.
+</p>
 
-This is a development fork, not an official Parrot release. The upstream
-installer installs upstream Parrot and does **not** contain these features.
+<p align="center">
+  <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-111827?logo=apple">
+  <img alt="Apple Silicon" src="https://img.shields.io/badge/Apple%20Silicon-required-2563EB">
+  <img alt="On device" src="https://img.shields.io/badge/transcription-on--device-0F766E">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-F59E0B"></a>
+</p>
 
-## Requirements
+## The problem Balss solves
 
-- macOS 14 or newer
-- Apple Silicon
-- Swift toolchain/Xcode capable of building the package
-- Approximately 1.62 GB for Whisper Large v3 Turbo
-- Microphone and Accessibility permissions
+macOS Dictation is a good built-in choice for one language and occasional
+dictation. It can be configured for multiple languages, but Apple documents
+switching between them from the language control beside the cursor or with the
+Globe key. That friction becomes noticeable when a conversation, message, or
+workday regularly moves between English, Latvian, and other languages.
 
-Transcription uses WhisperKit and Core ML. Audio does not leave the Mac.
+Balss is built for that multilingual loop. You choose a small set of languages
+to monitor; Balss detects each utterance within that set and gives a modest
+preference to the language you used last. You can also save an explicit
+per-language correction for a name or phrase that is repeatedly misheard.
 
-## Install this fork
+| | macOS Dictation | Balss |
+|---|---|---|
+| Multiple languages | Select and switch languages as needed | Automatically chooses within your monitored set |
+| Short follow-up sentences | No Balss-style session policy | Uses the last successful language as a gentle tie-breaker |
+| Recurring names and terms | Correct the current text or use system text tools | Save a transparent per-language correction and decoder hint |
+| Processing | Apple says this can depend on the language and use case | Speech transcription stays on the Mac after model download |
+| Configuration | Managed by macOS | Plain local JSON files you can inspect and back up |
+
+Balss is not meant to replace every feature of Apple Dictation. Apple offers
+excellent system integration, dictation commands, emoji, and formatting. Balss
+is the focused alternative when automatic language choice, explicit local
+personalization, and inspectable behavior matter more.
+
+See [Apple's Dictation guide](https://support.apple.com/guide/mac-help/mh40584/mac)
+for the current built-in behavior.
+
+## What it does
+
+- Monitors any selection from Whisper's 99 supported language codes
+- Detects the spoken language per utterance when more than one is monitored
+- Favors the last-used language only when competing results are close
+- Learns corrections you explicitly save, scoped by language
+- Feeds corrected vocabulary back to Whisper as recognition hints
+- Runs WhisperKit and Core ML locally; no account or cloud transcript history
+- Stores operational logs without transcript text by default
+- Installs as a real `Balss.app`, discoverable from Finder and Spotlight
+
+English is the safe first default. Latvian is supported, but it is not silently
+enabled; setup asks which languages Balss should monitor.
+
+## Install from source
+
+Requirements: macOS 14 or newer, Apple Silicon, Xcode/Swift, approximately
+1.62 GB for the recommended multilingual model, and Microphone plus
+Accessibility permissions.
 
 ```sh
-git clone https://github.com/aivars/parrot.git
-cd parrot
-swift build -c release
-sudo install -m 755 .build/release/parrot /usr/local/bin/parrot
-
-parrot setup
-parrot
+git clone https://github.com/aivars/balss-dictation.git balss
+cd balss
+scripts/install-app.sh --setup
 ```
 
-The first run downloads and prepares the multilingual model. Model files are
-stored below `~/Library/Application Support/parrot`.
+This builds and ad-hoc signs `Balss.app`, installs it in `/Applications` (or
+`~/Applications` when needed), registers it with Launch Services and Spotlight,
+asks which languages to monitor, and opens the app.
 
-To start Parrot automatically:
+The first launch downloads the model and may take several minutes while macOS
+prepares it for the Neural Engine. The menu-bar waveform appears first and
+shows that preparation is in progress.
+
+> Ad-hoc signatures are suitable for a local source build, but rebuilding can
+> make macOS request permissions again. A Developer ID-signed and notarized
+> release is future packaging work, not a claim this repository currently
+> makes.
+
+## Launch and dictate
+
+1. Press <kbd>Command</kbd>–<kbd>Space</kbd>, type **Balss**, and open the app.
+2. Look for the waveform in the menu bar; Balss has no Dock window while it runs.
+3. Focus any editable text field.
+4. Hold <kbd>fn</kbd>, speak, and release.
+5. Balss inserts the transcript at the cursor.
+
+If Balss cannot start after a Finder or Spotlight launch, it now shows a visible
+alert and opens the relevant System Settings pane instead of silently exiting.
+
+To start it automatically at login:
 
 ```sh
-parrot install --launch-at-login
+~/.local/bin/balss install --launch-at-login
 ```
-
-Existing launch-at-login users should run that command again after updating.
-It moves future logs out of `/tmp` and into Parrot's private user log directory.
-`parrot doctor` reports any old transcript or audio files that remain in
-`/tmp`; it never deletes them automatically.
-
-## Dictation
-
-1. Start `parrot`.
-2. Focus any editable text field.
-3. Hold `fn`, speak, and release.
-4. Parrot inserts the transcript at the cursor.
-
-The menu-bar bird shows the current state, last detected language, monitored
-languages, and personalization actions.
 
 ## Languages
 
-`parrot setup` asks which languages to monitor. Enter comma-separated language
-codes such as `en,lv,de`; pressing Return keeps the selection shown in brackets.
-English is the fallback for a fresh non-interactive setup.
-
-Use **Monitored languages** in the menu bar to change the selection later. At
-least one language must remain selected.
-
-You can also set the list from the command line:
+`balss setup` asks for comma-separated Whisper/ISO language codes such as
+`en,lv,de`. Pressing Return keeps the selection shown in brackets. The menu-bar
+**Monitored languages** submenu changes the set later; at least one language
+must remain selected.
 
 ```sh
-parrot --languages en,lv,de
-parrot setup --languages en,lv,de
+balss --languages en,lv,de
+balss setup --languages en,lv,de
 ```
 
-With one monitored language, Parrot skips language detection and transcribes
-directly in that language. With multiple languages, it detects each dictation.
-If two candidates are close, the last successfully used language gets a modest
-preference; a clearly stronger candidate still wins.
+With one monitored language, Balss skips language detection and transcribes
+directly in that language. With multiple languages, it detects each utterance.
+When two candidates are close, the last successfully used language gets a
+modest preference; a clearly stronger candidate still wins.
 
-Language preferences are stored at:
-
-```text
-~/.config/parrot/languages.json
-```
+Preferences are stored at `~/.config/balss/languages.json`.
 
 ## Personal corrections
 
-Parrot does not retrain Whisper or continuously record your voice. It learns
-only corrections you explicitly save:
+Balss does not continuously record you or retrain an acoustic model. It learns
+only a correction you explicitly save:
 
 1. Dictate normally.
-2. Open the menu-bar bird.
+2. Open the menu-bar waveform.
 3. Choose **Correct last dictation…**
 4. Shorten **Misheard** to the recurring wrong word or phrase.
 5. Enter the desired spelling and choose **Learn**.
 
-Future transcripts in that language receive two improvements:
+The replacement is applied reliably after transcription and supplied to
+Whisper as a future recognition hint. Corrections live in
+`~/.config/balss/corrections.json`; **Open corrections file…** lets you inspect
+or back them up.
 
-- The saved wrong phrase is replaced reliably after transcription.
-- The desired vocabulary is supplied to Whisper as a recognition hint.
+This is intentionally smaller and more private than services that personalize
+from cloud history or screen context. It helps with recurring vocabulary; it
+does not claim to be personalized voice-model training.
 
-Pinned-language passes receive only global hints plus hints for that language.
-Automatic detection receives hints for every monitored language. Global hints
-and newer corrections within each language are kept first when the decoder
-prompt reaches WhisperKit's 111-token limit. A non-empty recognition prompt
-disables WhisperKit's prefill cache, so saved vocabulary can add some
-transcription latency; deterministic replacement remains the fallback.
+## Privacy
 
-Saving the same misheard phrase again updates its correction. Corrections are
-kept locally at:
+- Audio is processed locally after the initial model download.
+- Transcripts and audio are not retained by default.
+- Completion logs contain duration and character count, not dictated text.
+- Logs live under `~/Library/Logs/Balss/` with private permissions.
+- `--echo-transcripts` explicitly prints sensitive text to stderr.
+- `--dump-wav` explicitly keeps only the latest capture at
+  `~/Library/Caches/Balss/balss-last.wav`.
 
-```text
-~/.config/parrot/corrections.json
-```
+On first Balss launch, existing language and correction JSON files from the old
+Parrot paths are copied to Balss paths; the originals remain as a reversible
+backup. A previously downloaded large model is reused in place instead of
+being copied or downloaded again.
 
-Use **Open corrections file…** to inspect or back it up. Manual edits are read
-the next time Parrot starts. No audio or transcript history is stored by
-default.
-
-This is deliberately smaller and more private than services that learn from
-cloud history, screen context, or shared model training. It improves recurring
-names and phrases, but it is not personalized acoustic-model training.
-
-## Privacy and diagnostics
-
-Normal completion logs contain elapsed time and character count, never the
-dictated text. LaunchAgent logs live in `~/Library/Logs/parrot/` inside a
-`0700` directory; the files are `0600`.
-
-Two explicit debugging flags can retain sensitive content:
-
-- `--echo-transcripts` prints full corrected transcripts to stderr.
-- `--dump-wav` keeps only the latest recording at
-  `~/Library/Caches/parrot/parrot-last.wav` with private permissions.
-
-Neither flag is added to the LaunchAgent. `parrot doctor` warns if logs or a
-debug recording from older versions still exist under `/tmp`, and leaves the
-decision to inspect or remove them to you.
-
-## Models
+## CLI and development
 
 ```sh
-parrot models list
-parrot models download whisper-large-v3-turbo
-parrot --model whisper-large-v3-turbo
-```
+balss models list
+balss models download whisper-large-v3-turbo
+balss doctor
+balss --no-overlay
 
-The multilingual model is the default in this fork. English-only models remain
-available, but they cannot monitor non-English languages.
-
-## Other commands
-
-```sh
-parrot                                 # run in the foreground
-parrot setup                           # choose languages and request permissions
-parrot doctor                          # check permissions and fn configuration
-parrot install --launch-at-login       # install the LaunchAgent
-parrot install --uninstall             # remove the LaunchAgent
-parrot --no-overlay                    # hide the recording overlay
-parrot --echo-transcripts              # print full dictation text (sensitive)
-parrot --dump-wav                      # retain latest audio in private cache
-```
-
-## Development
-
-```sh
-swift build
+swift build --product balss
 swift test
-.build/debug/parrot run --help
+scripts/build-app.sh                 # dist/Balss.app
+scripts/generate-icons.sh            # rebuild packaging/Balss.icns
 ```
 
-The package contains one macOS executable target and a Swift Testing target.
-See [docs/architecture.md](docs/architecture.md) for implementation notes.
+The app target still uses the internal Swift module name `parrot` to keep the
+fork's code and tests easy to compare with upstream. See
+[the architecture notes](docs/architecture.md) for implementation details.
 
-## Relationship to upstream
+## Roadmap
 
-This fork keeps `digimata/parrot` configured as the `upstream` Git remote. The
-multilingual implementation is being kept separable so an upstream-friendly
-version can preserve Parrot's smaller English model as its default.
+- Benchmark Parakeet TDT v3 through FluidAudio against Whisper for real
+  English/Latvian speech before offering it as a faster optional engine
+- Replace code-based first-run language setup with a small native onboarding UI
+- Produce Developer ID-signed, notarized releases with permission-stable updates
 
-Language-refinement safeguards incorporate findings from
-[Karniej/ara-parrot](https://github.com/Karniej/ara-parrot), which adapted the
-original monitored-language policy from this fork and published its validation
-notes under the same MIT license.
+These are investigation targets, not shipped features. Recognition-engine work
+will be chosen from measured bilingual accuracy and latency rather than model
+marketing alone.
 
-Parrot is licensed under the MIT License.
+## Origins and related work
+
+Balss began as a fork of [digimata/parrot](https://github.com/digimata/parrot).
+Its language-refinement safeguards and startup research also exchange ideas
+with [Karniej/ara-parrot](https://github.com/Karniej/ara-parrot). Both are
+credited because healthy open source work should make the direction of shared
+ideas visible.
+
+The warm-cache startup path and disabled duplicate Core ML prewarm pass were
+adapted from Ara's measured work. Balss retains its distinct focus on monitored
+language switching, last-language context, explicit local corrections, and
+bilingual documentation.
+
+The wider review also learned from
+[FernandoGomes83/parrot](https://github.com/FernandoGomes83/parrot)'s FluidAudio
+experiment and [Wordhand](https://github.com/ValyouHustlin/wordhand)'s notes on
+stable local signing and Spotlight registration. They inform the roadmap and
+packaging choices; no code was copied from either project.
+
+Balss is Latvian for “voice.” The project is available under the
+[MIT License](LICENSE).

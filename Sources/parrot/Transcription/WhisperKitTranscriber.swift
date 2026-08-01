@@ -21,16 +21,18 @@ actor WhisperKitTranscriber: Transcriber {
     }
 
     /// WhisperKit's default cache lives under `~/Documents`, which a
-    /// LaunchAgent cannot access without an unnecessary Files and Folders
-    /// permission. Application Support is the appropriate home for daemon
-    /// model data.
+    /// background app cannot access without an unnecessary Files and Folders
+    /// permission. Application Support is the appropriate home for model data.
     static var modelCacheDirectory: URL {
-        let base = FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.homeDirectoryForCurrentUser
-                .appendingPathComponent("Library/Application Support", isDirectory: true)
-        return base.appendingPathComponent("parrot", isDirectory: true)
+        ProductIdentity.applicationSupportDirectory
     }
+
+    static let requiredModelEntries = [
+        "config.json",
+        "MelSpectrogram.mlmodelc",
+        "AudioEncoder.mlmodelc",
+        "TextDecoder.mlmodelc",
+    ]
 
     /// Loads the model into memory; downloads first if not already on disk.
     /// Call once at startup so the first hotkey press isn't blocked on model
@@ -40,22 +42,109 @@ actor WhisperKitTranscriber: Transcriber {
         guard let whisperKitID = model.whisperKitID else {
             throw TranscriberError.missingEngineID
         }
-        FileHandle.standardError.write(Data("loading \(model.id)...\n".utf8))
-
         let cache = Self.modelCacheDirectory
         try FileManager.default.createDirectory(
             at: cache,
             withIntermediateDirectories: true
         )
-        let config = WhisperKitConfig(
-            model: whisperKitID,
-            downloadBase: cache,
-            verbose: false,
-            prewarm: true,
-            load: true
-        )
-        pipeline = try await WhisperKit(config)
+
+        if let localFolder = Self.existingModelDirectory(for: whisperKitID) {
+            do {
+                pipeline = try await Self.loadPipeline(
+                    variant: whisperKitID,
+                    folder: localFolder,
+                    downloadBase: cache
+                )
+            } catch {
+                FileHandle.standardError.write(Data(
+                    "\(model.id) did not load from disk (\(type(of: error))); re-checking the download...\n".utf8
+                ))
+                pipeline = try await Self.downloadAndLoad(
+                    variant: whisperKitID,
+                    downloadBase: cache
+                )
+            }
+        } else {
+            pipeline = try await Self.downloadAndLoad(
+                variant: whisperKitID,
+                downloadBase: cache
+            )
+        }
         FileHandle.standardError.write(Data("✓ \(model.id) ready\n".utf8))
+    }
+
+    /// A warm cache should not require a network round-trip just to compare
+    /// etags. If a local model proves incomplete at load time, `warmUp` falls
+    /// back to WhisperKit's downloader once to repair it.
+    static func existingModelDirectory(
+        for variant: String,
+        fileManager: FileManager = .default,
+        preferredCache: URL = modelCacheDirectory,
+        legacyCache: URL = ProductIdentity.legacyApplicationSupportDirectory
+    ) -> URL? {
+        let candidates = [
+            modelDirectory(for: variant, in: preferredCache),
+            modelDirectory(for: variant, in: legacyCache),
+        ]
+        return candidates.first { isCompleteModel(at: $0, fileManager: fileManager) }
+    }
+
+    static func modelDirectory(for variant: String, in cache: URL) -> URL {
+        cache
+            .appendingPathComponent("models/argmaxinc/whisperkit-coreml", isDirectory: true)
+            .appendingPathComponent(variant, isDirectory: true)
+    }
+
+    static func isCompleteModel(
+        at directory: URL,
+        fileManager: FileManager = .default
+    ) -> Bool {
+        requiredModelEntries.allSatisfy {
+            fileManager.fileExists(atPath: directory.appendingPathComponent($0).path)
+        }
+    }
+
+    private static func downloadAndLoad(
+        variant: String,
+        downloadBase: URL
+    ) async throws -> WhisperKit {
+        FileHandle.standardError.write(Data("downloading \(variant) if needed...\n".utf8))
+        let folder = try await WhisperKit.download(
+            variant: variant,
+            downloadBase: downloadBase
+        )
+        return try await loadPipeline(
+            variant: variant,
+            folder: folder,
+            downloadBase: downloadBase
+        )
+    }
+
+    private static func loadPipeline(
+        variant: String,
+        folder: URL,
+        downloadBase: URL
+    ) async throws -> WhisperKit {
+        FileHandle.standardError.write(Data("loading \(variant)...\n".utf8))
+        let watchdog = Task.detached {
+            try? await Task.sleep(nanoseconds: 20_000_000_000)
+            guard !Task.isCancelled else { return }
+            FileHandle.standardError.write(Data(
+                "still preparing \(variant) for the Neural Engine. macOS may compile a model once per system version; large models can take a few minutes. Do not quit.\n".utf8
+            ))
+        }
+        defer { watchdog.cancel() }
+
+        let config = WhisperKitConfig(
+            model: variant,
+            downloadBase: downloadBase,
+            modelFolder: folder.path,
+            verbose: false,
+            prewarm: false,
+            load: true,
+            download: false
+        )
+        return try await WhisperKit(config)
     }
 
     func updateMonitoredLanguages(_ languages: [String]) throws {

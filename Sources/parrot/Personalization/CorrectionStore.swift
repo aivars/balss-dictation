@@ -39,9 +39,9 @@ enum CorrectionStoreError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .emptyHeardText:
-            return "enter the word or phrase Parrot misheard"
+            return "enter the word or phrase Balss misheard"
         case .emptyReplacement:
-            return "enter the replacement Parrot should use"
+            return "enter the replacement Balss should use"
         case .unchanged:
             return "the misheard and replacement text are the same"
         case .textTooLong:
@@ -49,7 +49,7 @@ enum CorrectionStoreError: LocalizedError, Equatable {
         case let .unsupportedLanguage(code):
             return "unsupported correction language: \(code)"
         case let .unavailable(path):
-            return "corrections are unavailable until \(path) is repaired or removed and Parrot is restarted"
+            return "corrections are unavailable until \(path) is repaired or removed and Balss is restarted"
         }
     }
 }
@@ -262,20 +262,17 @@ actor CorrectionStore {
         _ corrections: [SpeechCorrection],
         to fileURL: URL
     ) throws {
-        try FileManager.default.createDirectory(
-            at: fileURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
+        try PrivateStorage.preparePrivateDirectory(fileURL.deletingLastPathComponent())
         let file = CorrectionFile(version: 1, corrections: corrections)
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(file).write(to: fileURL, options: .atomic)
+        try PrivateStorage.secureExistingFile(fileURL)
     }
 
     static var defaultURL: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".config/parrot", isDirectory: true)
+        ProductIdentity.configurationDirectory
             .appendingPathComponent("corrections.json")
     }
 

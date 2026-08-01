@@ -144,8 +144,35 @@ func rejectsEmptyCorrection() async throws {
 @Test
 func modelCacheUsesApplicationSupport() {
     let cache = WhisperKitTranscriber.modelCacheDirectory
-    #expect(cache.lastPathComponent == "parrot")
+    #expect(cache.lastPathComponent == "Balss")
     #expect(cache.deletingLastPathComponent().lastPathComponent == "Application Support")
+}
+
+@Test
+func warmStartReusesACompleteLegacyModel() throws {
+    let root = temporaryCorrectionDirectory()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let preferred = root.appendingPathComponent("Balss")
+    let legacy = root.appendingPathComponent("parrot")
+    let variant = "example-model"
+    let legacyModel = WhisperKitTranscriber.modelDirectory(for: variant, in: legacy)
+    try FileManager.default.createDirectory(at: legacyModel, withIntermediateDirectories: true)
+    for entry in WhisperKitTranscriber.requiredModelEntries {
+        let url = legacyModel.appendingPathComponent(entry)
+        if entry.hasSuffix(".mlmodelc") {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        } else {
+            try Data("{}".utf8).write(to: url)
+        }
+    }
+
+    #expect(
+        WhisperKitTranscriber.existingModelDirectory(
+            for: variant,
+            preferredCache: preferred,
+            legacyCache: legacy
+        ) == legacyModel
+    )
 }
 
 @Test

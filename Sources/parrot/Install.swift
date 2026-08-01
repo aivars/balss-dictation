@@ -1,17 +1,13 @@
 import ArgumentParser
 import Foundation
 
-/// Manage parrot's LaunchAgent so the daemon starts at login.
-///
-/// We deliberately do NOT use SMAppService.mainApp here — that requires a full
-/// .app bundle. Since parrot ships as a single binary in /usr/local/bin, a
-/// plain LaunchAgent plist is the simpler, more honest mechanism.
+/// Manage Balss's LaunchAgent so the menu-bar app starts at login.
 struct Install: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Install or remove the launch-at-login LaunchAgent."
     )
 
-    @Flag(name: .long, help: "Register parrot to start at login.")
+    @Flag(name: .long, help: "Register Balss to start at login.")
     var launchAtLogin: Bool = false
 
     @Flag(name: .long, help: "Remove the launch-at-login agent.")
@@ -34,7 +30,8 @@ struct Install: ParsableCommand {
 
     // MARK: -
 
-    private static let label = "com.digimata.parrot"
+    private static let label = ProductIdentity.launchAgentLabel
+    private static let legacyLabel = "com.digimata.parrot"
 
     private var plistURL: URL {
         let home = FileManager.default.homeDirectoryForCurrentUser
@@ -44,6 +41,7 @@ struct Install: ParsableCommand {
     }
 
     private func writeAgent() throws {
+        try removeLegacyAgentIfPresent()
         let binary = try resolveBinaryPath()
         let standardOutput = PrivateStorage.standardOutputLogURL
         let standardError = PrivateStorage.standardErrorLogURL
@@ -86,7 +84,7 @@ struct Install: ParsableCommand {
             FileManager.default.fileExists(atPath: $0)
         }
         if !legacy.isEmpty {
-            print("  privacy: old /tmp artifacts remain; run `parrot doctor` for cleanup paths")
+            print("  privacy: old /tmp artifacts remain; run `balss doctor` for cleanup paths")
         }
     }
 
@@ -115,27 +113,46 @@ struct Install: ParsableCommand {
         } else {
             print("nothing to remove (no agent at \(url.path))")
         }
+        try removeLegacyAgentIfPresent()
     }
 
     private func resolveBinaryPath() throws -> String {
-        // /usr/local/bin/parrot is the canonical install path. Honor a real
-        // location if running from elsewhere (e.g. dev).
-        let candidate = "/usr/local/bin/parrot"
-        if FileManager.default.isExecutableFile(atPath: candidate) {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let candidates = [
+            Bundle.main.executableURL?.path,
+            "/Applications/Balss.app/Contents/MacOS/balss",
+            "\(home)/Applications/Balss.app/Contents/MacOS/balss",
+            "/usr/local/bin/balss",
+        ].compactMap { $0 }
+        if let candidate = candidates.first(where: {
+            FileManager.default.isExecutableFile(atPath: $0)
+                && !$0.contains("/.build/")
+        }) {
             return candidate
         }
-        // Fall back to the running executable's resolved path.
-        let argv0 = CommandLine.arguments.first ?? "parrot"
+
+        // Development fallback: honor the executable that invoked the command.
+        let argv0 = CommandLine.arguments.first ?? "balss"
         if argv0.hasPrefix("/"), FileManager.default.isExecutableFile(atPath: argv0) {
             FileHandle.standardError.write(Data(
-                "note: /usr/local/bin/parrot not found; using \(argv0)\n".utf8
+                "note: installed Balss app not found; using \(argv0)\n".utf8
             ))
             return argv0
         }
         FileHandle.standardError.write(Data(
-            "couldn't locate the parrot binary. install it to /usr/local/bin/parrot first.\n".utf8
+            "couldn't locate Balss. Install Balss.app first, then try again.\n".utf8
         ))
         throw ExitCode(1)
+    }
+
+    private func removeLegacyAgentIfPresent() throws {
+        let legacyURL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/LaunchAgents", isDirectory: true)
+            .appendingPathComponent("\(Self.legacyLabel).plist")
+        guard FileManager.default.fileExists(atPath: legacyURL.path) else { return }
+        _ = runLaunchctl(["bootout", "gui/\(uid())", legacyURL.path])
+        try FileManager.default.removeItem(at: legacyURL)
+        print("✓ removed the former Parrot launch-at-login agent")
     }
 
     private func uid() -> uid_t { getuid() }

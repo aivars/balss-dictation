@@ -15,23 +15,32 @@ struct Setup: ParsableCommand {
     var languages: String?
 
     func run() throws {
-        print("parrot setup")
-        print("============")
+        do {
+            let copied = try LegacyMigration.copyUserConfigurationIfNeeded()
+            if !copied.isEmpty {
+                print("✓ imported existing Parrot language and correction settings")
+            }
+        } catch {
+            print("! couldn't import existing Parrot settings: \(error)")
+        }
+
+        print("balss setup")
+        print("===========")
         print()
         try configureLanguages()
         print()
-        print("Parrot needs two permissions:")
+        print("Balss needs two permissions:")
         print("  1. Accessibility — to detect the Fn key globally and inject text at the cursor.")
         print("  2. Microphone — to record audio while you hold Fn.")
         print()
-        print("These attach to your terminal app (Terminal/iTerm/Ghostty/etc.), not parrot itself.")
+        print("For the installed app, enable Balss. CLI development runs may use your terminal's grant.")
         print()
 
         try waitForAccessibility()
         print()
         try waitForMicrophone()
         print()
-        print("✓ all set. Run `parrot` to start the daemon.")
+        print("✓ all set. Open Balss from Spotlight or run `balss`.")
     }
 
     private func configureLanguages() throws {
@@ -45,7 +54,7 @@ struct Setup: ParsableCommand {
             current = .default
         }
 
-        print("Choose the languages Parrot should monitor.")
+        print("Choose the languages Balss should monitor.")
         print("Use comma-separated Whisper/ISO language codes, such as en,lv,de.")
 
         if let languages {
@@ -108,8 +117,8 @@ struct Setup: ParsableCommand {
         _ = AXIsProcessTrustedWithOptions([promptKey: true] as CFDictionary)
 
         print()
-        print("  1. Toggle your terminal on in the Accessibility list.")
-        print("  2. Re-run `parrot setup` — macOS only picks up the grant on a fresh process.")
+        print("  1. Toggle Balss (or your terminal for a CLI run) on in Accessibility.")
+        print("  2. Re-run `balss setup` — macOS only picks up the grant on a fresh process.")
         throw ExitCode(0)
     }
 
@@ -123,7 +132,7 @@ struct Setup: ParsableCommand {
             print("✗ microphone is denied — macOS won't re-prompt once denied.")
             print("  opening Settings → Privacy & Security → Microphone...")
             openSettings("Privacy_Microphone")
-            print("  enable your terminal, then re-run `parrot setup`.")
+            print("  enable Balss (or your terminal for a CLI run), then re-run `balss setup`.")
             throw ExitCode(1)
         case .notDetermined:
             print("→ requesting microphone access...")

@@ -3,6 +3,8 @@
 *.xcodeproj
 *.xcworkspace
 .DS_Store
+dist/
+packaging/*.iconset/
 
 # kdb auto-rendered task index (regenerate with `kdb render`)
 .tasks/

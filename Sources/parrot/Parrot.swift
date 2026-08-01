@@ -4,10 +4,10 @@ import Foundation
 import WhisperKit
 
 @main
-struct Parrot: ParsableCommand {
+struct Balss: ParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "parrot",
-        abstract: "Minimal macOS dictation daemon. Hold Fn, speak, release.",
+        commandName: "balss",
+        abstract: "Private multilingual dictation for macOS. Hold Fn, speak, release.",
         subcommands: [Run.self, Setup.self, Doctor.self, Models.self, Install.self],
         defaultSubcommand: Run.self
     )
@@ -25,7 +25,7 @@ struct Run: ParsableCommand {
     @Flag(name: .long, help: "Print every keyboard event the tap sees (debug).")
     var debugHotkey: Bool = false
 
-    @Flag(name: .long, help: "Write the latest capture to the private Parrot cache.")
+    @Flag(name: .long, help: "Write the latest capture to the private Balss cache.")
     var dumpWav: Bool = false
 
     @Flag(
@@ -47,9 +47,25 @@ struct Run: ParsableCommand {
     var languages: String?
 
     func run() throws {
+        do {
+            let copied = try LegacyMigration.copyUserConfigurationIfNeeded()
+            if !copied.isEmpty {
+                FileHandle.standardError.write(Data(
+                    "imported existing Parrot language and correction settings\n".utf8
+                ))
+            }
+        } catch {
+            FileHandle.standardError.write(Data(
+                "warning: couldn't import existing Parrot settings: \(error)\n".utf8
+            ))
+        }
+
         if !skipDoctor {
             let checks = DoctorReport.run()
             if !DoctorReport.allOK(checks) {
+                if !StartupFailure.hasReadableTerminal() {
+                    StartupFailure.presentAndExit(checks)
+                }
                 FileHandle.standardError.write(Data("startup checks failed:\n".utf8))
                 DoctorReport.print(checks)
                 FileHandle.standardError.write(Data("\nfix the above or pass --skip-doctor\n".utf8))
@@ -87,7 +103,7 @@ struct Run: ParsableCommand {
         if let id = model {
             guard let m = ModelRegistry.find(id) else {
                 FileHandle.standardError.write(Data("unknown model: \(id)\n".utf8))
-                FileHandle.standardError.write(Data("run `parrot models list` to see options.\n".utf8))
+                FileHandle.standardError.write(Data("run `balss models list` to see options.\n".utf8))
                 throw ExitCode(1)
             }
             chosenModel = m
@@ -118,23 +134,6 @@ struct Run: ParsableCommand {
             monitoredLanguages: languagePreferences.monitoredCodes,
             lastUsedLanguage: languagePreferences.lastUsedCode
         )
-        let warmupSemaphore = DispatchSemaphore(value: 0)
-        var warmupError: Error?
-        Task.detached {
-            do {
-                let hints = await correctionStore.vocabularyHintsByLanguage()
-                await transcriber.updateVocabularyHints(hints)
-                try await transcriber.warmUp()
-            } catch {
-                warmupError = error
-            }
-            warmupSemaphore.signal()
-        }
-        warmupSemaphore.wait()
-        if let warmupError {
-            FileHandle.standardError.write(Data("warmup failed: \(warmupError)\n".utf8))
-            throw ExitCode(1)
-        }
 
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
@@ -190,6 +189,38 @@ struct Run: ParsableCommand {
                 }
             )
         }
+
+        // Make the menu-bar app visible before a first download or Core ML
+        // preparation. Pumping the run loop keeps its status responsive while
+        // the synchronous command waits for the async model load.
+        app.finishLaunching()
+        MainActor.assumeIsolated { menuBar.setPreparingModel() }
+        let warmupSemaphore = DispatchSemaphore(value: 0)
+        var warmupError: Error?
+        Task.detached {
+            do {
+                let hints = await correctionStore.vocabularyHintsByLanguage()
+                await transcriber.updateVocabularyHints(hints)
+                try await transcriber.warmUp()
+            } catch {
+                warmupError = error
+            }
+            warmupSemaphore.signal()
+        }
+        while warmupSemaphore.wait(timeout: .now()) == .timedOut {
+            RunLoop.current.run(
+                mode: .default,
+                before: Date(timeIntervalSinceNow: 0.05)
+            )
+        }
+        if let warmupError {
+            FileHandle.standardError.write(Data("warmup failed: \(warmupError)\n".utf8))
+            if !StartupFailure.hasReadableTerminal() {
+                StartupFailure.presentWarmupError(warmupError)
+            }
+            throw ExitCode(1)
+        }
+        MainActor.assumeIsolated { menuBar.setRecording(false) }
 
         do {
             try monitor.start { event in
@@ -285,7 +316,7 @@ struct Run: ParsableCommand {
             }
         } catch {
             FileHandle.standardError.write(Data("failed to register hotkey tap: \(error)\n".utf8))
-            FileHandle.standardError.write(Data("run `parrot setup` to configure permissions.\n".utf8))
+            FileHandle.standardError.write(Data("run `balss setup` to configure permissions.\n".utf8))
             throw ExitCode(1)
         }
 

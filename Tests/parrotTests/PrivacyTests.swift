@@ -61,10 +61,10 @@ func debugWAVIsWrittenPrivately() throws {
 
 @Test
 func privatePathsStayInsideUserLibrary() {
-    #expect(PrivateStorage.logsDirectory.path.contains("/Library/Logs/parrot"))
-    #expect(PrivateStorage.cacheDirectory.path.contains("/Library/Caches/parrot"))
-    #expect(PrivateStorage.standardErrorLogURL.lastPathComponent == "parrot.err.log")
-    #expect(PrivateStorage.debugWAVURL.lastPathComponent == "parrot-last.wav")
+    #expect(PrivateStorage.logsDirectory.path.contains("/Library/Logs/Balss"))
+    #expect(PrivateStorage.cacheDirectory.path.contains("/Library/Caches/Balss"))
+    #expect(PrivateStorage.standardErrorLogURL.lastPathComponent == "balss.err.log")
+    #expect(PrivateStorage.debugWAVURL.lastPathComponent == "balss-last.wav")
 }
 
 @Test
@@ -72,7 +72,7 @@ func launchAgentUsesPrivateLogsWithoutSensitiveDebugFlags() {
     let output = URL(fileURLWithPath: "/private/logs/out.log")
     let error = URL(fileURLWithPath: "/private/logs/err.log")
     let plist = Install.agentPropertyList(
-        binary: "/usr/local/bin/parrot",
+        binary: "/Applications/Balss.app/Contents/MacOS/balss",
         standardOutput: output,
         standardError: error
     )
@@ -81,8 +81,22 @@ func launchAgentUsesPrivateLogsWithoutSensitiveDebugFlags() {
     #expect(plist["StandardErrorPath"] as? String == error.path)
     #expect(
         plist["ProgramArguments"] as? [String]
-            == ["/usr/local/bin/parrot", "run", "--skip-doctor"]
+            == ["/Applications/Balss.app/Contents/MacOS/balss", "run", "--skip-doctor"]
     )
+    #expect(plist["Label"] as? String == "com.aivars.balss")
+}
+
+@Test
+func startupFailureSummaryIncludesOnlyHardFailures() {
+    let checks = [
+        Check(name: "microphone", status: .fail("denied"), remediation: "enable Balss"),
+        Check(name: "fn key mapping", status: .warn("unset"), remediation: "choose Do Nothing"),
+    ]
+
+    #expect(DoctorReport.failed(checks, nameContains: "microphone"))
+    #expect(!DoctorReport.failed(checks, nameContains: "fn key"))
+    #expect(DoctorReport.failureSummary(checks)?.contains("enable Balss") == true)
+    #expect(DoctorReport.failureSummary(checks)?.contains("unset") == false)
 }
 
 @Test

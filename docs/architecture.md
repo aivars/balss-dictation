@@ -2,7 +2,7 @@
 
 ## Product boundary
 
-Parrot is a macOS menu-bar daemon packaged as one SwiftPM executable. Hold
+Balss is a macOS menu-bar app backed by one SwiftPM executable. Hold
 `fn`, speak, and release; the result is inserted at the focused cursor.
 
 The fork keeps transcription on-device and adds two bounded forms of
@@ -13,7 +13,7 @@ personalization:
 2. Explicit corrections: user-approved phrase replacements are persisted and
    their desired spellings are supplied to Whisper as decoding hints.
 
-Parrot does not observe subsequent keyboard edits, retain audio, keep transcript
+Balss does not observe subsequent keyboard edits, retain audio, keep transcript
 history, or train a personalized acoustic model by default. The explicit
 `--echo-transcripts` and `--dump-wav` diagnostics are the only retention paths.
 
@@ -21,7 +21,8 @@ history, or train a personalized acoustic model by default. The explicit
 
 `Package.swift` defines:
 
-- `parrot`: the executable containing the daemon and AppKit UI
+- `balss`: the executable product containing the daemon and AppKit UI
+- `parrot`: the retained internal Swift target/module name for upstream comparison
 - `parrotTests`: Swift Testing coverage for language and correction policy
 
 Feature folders remain inside one executable target:
@@ -56,7 +57,7 @@ Sources/parrot/
 
 ## Language selection
 
-The multilingual model can represent all 99 Whisper language tokens. `parrot
+The multilingual model can represent all 99 Whisper language tokens. `balss
 setup` asks the user to choose a monitored subset. A fresh non-interactive
 configuration falls back to English only.
 
@@ -68,7 +69,7 @@ configuration falls back to English only.
 - Result outside the monitored set: transcribe again in the previous language,
   or the first monitored language when there is no session history. WhisperKit's
   standalone detector currently exposes only its top result, not a distribution
-  that can rank the monitored set, so Parrot avoids that redundant encoder pass.
+  that can rank the monitored set, so Balss avoids that redundant encoder pass.
 - A failed or empty refinement never replaces the automatic transcript, and
   tied multi-window language results resolve to the earliest window.
 
@@ -84,7 +85,7 @@ language + misheard phrase -> desired phrase
 ```
 
 `CorrectionStore` persists these entries atomically in
-`~/.config/parrot/corrections.json`.
+`~/.config/balss/corrections.json`.
 
 At inference time:
 
@@ -110,16 +111,16 @@ store passes `nil` and keeps baseline decoding.
 ## Persistence
 
 ```text
-~/.config/parrot/languages.json    monitored and last-used languages
-~/.config/parrot/corrections.json explicit personal corrections
-~/Library/Logs/parrot/             transcript-free operational logs
-~/Library/Caches/parrot/           opt-in latest debug recording
+~/.config/balss/languages.json    monitored and last-used languages
+~/.config/balss/corrections.json explicit personal corrections
+~/Library/Logs/Balss/             transcript-free operational logs
+~/Library/Caches/Balss/           opt-in latest debug recording
 ```
 
 WhisperKit model downloads use:
 
 ```text
-~/Library/Application Support/parrot
+~/Library/Application Support/Balss
 ```
 
 Application Support is outside the `~/Documents` privacy boundary that prevents
@@ -127,8 +128,11 @@ a LaunchAgent from reading WhisperKit's default cache location.
 
 ## UI and process model
 
-The executable creates `NSApplication` with activation policy `.accessory`.
-There is no dock icon or main settings window.
+`scripts/build-app.sh` wraps the executable in an `LSUIElement` app bundle with
+the stable bundle identifier `com.aivars.balss`. The process uses
+`NSApplication` activation policy `.accessory`, so there is no Dock icon or
+main settings window after startup. Finder/Spotlight launch failures use a
+temporary regular activation policy to make their remediation alert visible.
 
 `MenuBarController` owns:
 
@@ -147,16 +151,17 @@ transcribing feedback.
 - Microphone: audio capture
 - Accessibility: global hotkey observation and cursor text injection
 
-`parrot setup` requests them, while `parrot doctor` reports their current state.
-When launched from a terminal, macOS associates permissions with that terminal.
-Launch-at-login uses the installed executable through a LaunchAgent.
+`balss setup` requests them, while `balss doctor` reports their current state.
+The installed app receives its own macOS privacy grants; CLI development runs
+may instead use the terminal's grant. Launch-at-login points to the executable
+inside the installed app bundle.
 
 ## Privacy boundary
 
 Transcription and correction application are local. Corrections contain only
 the phrases the user explicitly submits. Completion logs contain duration and
 character count, live inside a `0700` user directory, and are `0600` files.
-Parrot does not, by default:
+Balss does not, by default:
 
 - upload audio or corrections
 - inspect nearby screen text
@@ -168,7 +173,7 @@ Parrot does not, by default:
 Those exclusions keep learning understandable and reversible, at the cost of
 less adaptation than a cloud dictation service. `--echo-transcripts` and
 `--dump-wav` opt into the two retention paths explicitly; the LaunchAgent uses
-neither. `parrot doctor` reports legacy `/tmp` artifacts without deleting them.
+neither. `balss doctor` reports legacy `/tmp` artifacts without deleting them.
 
 ## Verification
 
