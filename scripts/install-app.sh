@@ -62,4 +62,7 @@ fi
 if [ "$RUN_SETUP" -eq 1 ]; then
     "$TARGET_APP/Contents/MacOS/balss" setup
 fi
-open "$TARGET_APP"
+
+if [ "$HAD_LOGIN_AGENT" -eq 0 ]; then
+    open "$TARGET_APP"
+fi

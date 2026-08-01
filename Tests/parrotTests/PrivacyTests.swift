@@ -81,9 +81,10 @@ func launchAgentUsesPrivateLogsWithoutSensitiveDebugFlags() {
     #expect(plist["StandardErrorPath"] as? String == error.path)
     #expect(
         plist["ProgramArguments"] as? [String]
-            == ["/Applications/Balss.app/Contents/MacOS/balss", "run", "--skip-doctor"]
+            == ["/Applications/Balss.app/Contents/MacOS/balss", "run"]
     )
     #expect(plist["Label"] as? String == "com.aivars.balss")
+    #expect(plist["KeepAlive"] == nil)
 }
 
 @Test

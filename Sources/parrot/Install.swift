@@ -95,9 +95,8 @@ struct Install: ParsableCommand {
     ) -> [String: Any] {
         [
             "Label": Self.label,
-            "ProgramArguments": [binary, "run", "--skip-doctor"],
+            "ProgramArguments": [binary, "run"],
             "RunAtLoad": true,
-            "KeepAlive": ["SuccessfulExit": false] as [String: Any],
             "ProcessType": "Interactive",
             "StandardOutPath": standardOutput.path,
             "StandardErrorPath": standardError.path,
