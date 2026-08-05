@@ -16,13 +16,16 @@ struct Check {
 }
 
 enum DoctorReport {
-    static func run() -> [Check] {
-        [
+    static func run(dictationHotkey: DictationHotkey = .default) -> [Check] {
+        var checks = [
             checkMicrophone(),
             checkAccessibility(),
-            checkFnKeyMapping(),
-            checkLegacyPrivacyArtifacts(),
         ]
+        if dictationHotkey.usesFnModifier {
+            checks.append(checkFnKeyMapping())
+        }
+        checks.append(checkLegacyPrivacyArtifacts())
+        return checks
     }
 
     static let legacyPrivacyArtifactPaths = [
@@ -54,7 +57,7 @@ enum DoctorReport {
             return Check(
                 name: "microphone",
                 status: .warn("not yet requested — will prompt on first recording"),
-                remediation: "run Balss and hold Fn once; macOS will prompt"
+                remediation: "run Balss and hold the configured dictation key once; macOS will prompt"
             )
         case .denied, .restricted:
             return Check(

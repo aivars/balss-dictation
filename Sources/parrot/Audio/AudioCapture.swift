@@ -8,6 +8,7 @@ final class AudioCapture {
     enum CaptureError: Error {
         case engineStartFailed(Error)
         case converterCreationFailed
+        case invalidInputFormat(sampleRate: Double, channels: AVAudioChannelCount)
     }
 
     static let targetSampleRate: Double = 16_000
@@ -28,6 +29,12 @@ final class AudioCapture {
 
         let input = engine.inputNode
         let inputFormat = input.outputFormat(forBus: 0)
+        guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
+            throw CaptureError.invalidInputFormat(
+                sampleRate: inputFormat.sampleRate,
+                channels: inputFormat.channelCount
+            )
+        }
 
         let targetFormat = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
@@ -168,4 +175,26 @@ func computeRMS(_ samples: [Float]) -> Float {
     var sum: Double = 0
     for s in samples { sum += Double(s * s) }
     return Float((sum / Double(samples.count)).squareRoot())
+}
+
+struct AudioSignalMetrics: Equatable {
+    /// Deliberately conservative: reject digital silence and extremely faint
+    /// input without excluding a normally quiet speaker.
+    static let minimumRMS: Float = 0.0005
+    static let minimumPeak: Float = 0.003
+
+    let rms: Float
+    let peak: Float
+
+    var hasUsableInput: Bool {
+        rms >= Self.minimumRMS && peak >= Self.minimumPeak
+    }
+}
+
+func measureAudioSignal(_ samples: [Float]) -> AudioSignalMetrics {
+    var peak: Float = 0
+    for sample in samples {
+        peak = max(peak, abs(sample))
+    }
+    return AudioSignalMetrics(rms: computeRMS(samples), peak: peak)
 }

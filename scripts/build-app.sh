@@ -7,6 +7,7 @@ CONFIGURATION="${CONFIGURATION:-release}"
 APP_DIR="$ROOT_DIR/dist/Balss.app"
 CONTENTS_DIR="$APP_DIR/Contents"
 VERSION="$(tr -d '[:space:]' < "$ROOT_DIR/VERSION")"
+ENTITLEMENTS="$ROOT_DIR/packaging/Balss.entitlements"
 
 # A full Xcode toolchain is required by WhisperKit. Prefer the stable app when
 # available, then the beta, if xcode-select currently points at the standalone
@@ -48,11 +49,26 @@ IDENTITY_FILE="$HOME/Library/Application Support/Balss/signing-identity"
 if [ "$SIGNING_IDENTITY" = "-" ] && [ -f "$IDENTITY_FILE" ]; then
     SIGNING_IDENTITY="$(head -n 1 "$IDENTITY_FILE")"
 fi
+LOCAL_SIGNING_IDENTITY="Balss Local Development"
+if [ "$SIGNING_IDENTITY" = "-" ] && \
+    security find-identity -p codesigning -v | \
+        /usr/bin/grep -Fq "\"$LOCAL_SIGNING_IDENTITY\""
+then
+    SIGNING_IDENTITY="$LOCAL_SIGNING_IDENTITY"
+fi
 
-codesign --force --deep --options runtime --sign "$SIGNING_IDENTITY" "$APP_DIR"
+codesign \
+    --force \
+    --deep \
+    --options runtime \
+    --entitlements "$ENTITLEMENTS" \
+    --sign "$SIGNING_IDENTITY" \
+    "$APP_DIR"
 codesign --verify --deep --strict "$APP_DIR"
 
 if [ "$SIGNING_IDENTITY" = "-" ]; then
     printf '%s\n' 'warning: Balss.app is ad-hoc signed; rebuilding can require granting macOS permissions again.' >&2
+else
+    printf 'Signed Balss.app with %s\n' "$SIGNING_IDENTITY"
 fi
 printf 'Built %s\n' "$APP_DIR"

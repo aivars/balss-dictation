@@ -6,6 +6,30 @@ struct CorrectionDraft: Sendable {
     let languageCode: String?
 }
 
+struct VocabularyDraft: Sendable {
+    let term: String
+    let languageCode: String?
+}
+
+struct VocabularyTerm: Codable, Equatable, Identifiable, Sendable {
+    let id: UUID
+    let languageCode: String?
+    let term: String
+    let updatedAt: Date
+
+    init(
+        id: UUID = UUID(),
+        languageCode: String?,
+        term: String,
+        updatedAt: Date = Date()
+    ) {
+        self.id = id
+        self.languageCode = languageCode
+        self.term = term
+        self.updatedAt = updatedAt
+    }
+}
+
 struct SpeechCorrection: Codable, Equatable, Identifiable, Sendable {
     let id: UUID
     let languageCode: String?
@@ -31,6 +55,7 @@ struct SpeechCorrection: Codable, Equatable, Identifiable, Sendable {
 enum CorrectionStoreError: LocalizedError, Equatable {
     case emptyHeardText
     case emptyReplacement
+    case emptyVocabularyTerm
     case unchanged
     case textTooLong
     case unsupportedLanguage(String)
@@ -42,6 +67,8 @@ enum CorrectionStoreError: LocalizedError, Equatable {
             return "enter the word or phrase Balss misheard"
         case .emptyReplacement:
             return "enter the replacement Balss should use"
+        case .emptyVocabularyTerm:
+            return "enter a vocabulary word or phrase"
         case .unchanged:
             return "the misheard and replacement text are the same"
         case .textTooLong:
@@ -61,6 +88,7 @@ actor CorrectionStore {
     let fileURL: URL
     nonisolated let startupWarning: String?
     private var corrections: [SpeechCorrection]
+    private var vocabulary: [VocabularyTerm]
 
     init(fileURL: URL = CorrectionStore.defaultURL) {
         self.fileURL = fileURL
@@ -74,9 +102,11 @@ actor CorrectionStore {
                     throw CorrectionFileError.unsupportedVersion(file.version)
                 }
                 corrections = file.corrections
+                vocabulary = file.vocabulary
                 startupWarning = nil
             } catch {
                 corrections = []
+                vocabulary = []
                 startupWarning = """
                 couldn't load corrections from \(fileURL.path): \(error). \
                 The file was left unchanged; dictation will continue without personal corrections.
@@ -84,8 +114,9 @@ actor CorrectionStore {
             }
         } else {
             corrections = []
+            vocabulary = []
             do {
-                try Self.persist(corrections, to: fileURL)
+                try Self.persist(corrections, vocabulary: vocabulary, to: fileURL)
                 startupWarning = nil
             } catch {
                 startupWarning = """
@@ -139,9 +170,44 @@ actor CorrectionStore {
             updatedCorrections.append(correction)
         }
 
-        try Self.persist(updatedCorrections, to: fileURL)
+        try Self.persist(updatedCorrections, vocabulary: vocabulary, to: fileURL)
         corrections = updatedCorrections
         return correction
+    }
+
+    @discardableResult
+    func addVocabulary(_ draft: VocabularyDraft) throws -> VocabularyTerm {
+        guard startupWarning == nil else {
+            throw CorrectionStoreError.unavailable(fileURL.path)
+        }
+
+        let term = draft.term.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { throw CorrectionStoreError.emptyVocabularyTerm }
+        guard term.count <= Self.maximumTextLength else {
+            throw CorrectionStoreError.textTooLong
+        }
+
+        let languageCode = try Self.validateLanguage(draft.languageCode)
+        var updatedVocabulary = vocabulary
+        let learned: VocabularyTerm
+        if let index = updatedVocabulary.firstIndex(where: {
+            $0.languageCode == languageCode
+                && $0.term.compare(term, options: [.caseInsensitive]) == .orderedSame
+        }) {
+            learned = VocabularyTerm(
+                id: updatedVocabulary[index].id,
+                languageCode: languageCode,
+                term: term
+            )
+            updatedVocabulary[index] = learned
+        } else {
+            learned = VocabularyTerm(languageCode: languageCode, term: term)
+            updatedVocabulary.append(learned)
+        }
+
+        try Self.persist(corrections, vocabulary: updatedVocabulary, to: fileURL)
+        vocabulary = updatedVocabulary
+        return learned
     }
 
     func apply(to text: String, languageCode: String?) -> String {
@@ -187,12 +253,16 @@ actor CorrectionStore {
         var result: [String: [String]] = [:]
         var seen: [String: Set<String>] = [:]
 
-        for correction in corrections.sorted(by: { $0.updatedAt > $1.updatedAt }) {
-            let key = correction.languageCode ?? Self.globalLanguageKey
-            let normalized = correction.replacement.lowercased()
+        let hints: [(languageCode: String?, text: String, updatedAt: Date)] =
+            corrections.map { ($0.languageCode, $0.replacement, $0.updatedAt) }
+                + vocabulary.map { ($0.languageCode, $0.term, $0.updatedAt) }
+
+        for hint in hints.sorted(by: { $0.updatedAt > $1.updatedAt }) {
+            let key = hint.languageCode ?? Self.globalLanguageKey
+            let normalized = hint.text.lowercased()
             guard seen[key, default: []].insert(normalized).inserted else { continue }
             guard result[key, default: []].count < limitPerLanguage else { continue }
-            result[key, default: []].append(correction.replacement)
+            result[key, default: []].append(hint.text)
         }
         return result
     }
@@ -260,10 +330,15 @@ actor CorrectionStore {
 
     private static func persist(
         _ corrections: [SpeechCorrection],
+        vocabulary: [VocabularyTerm],
         to fileURL: URL
     ) throws {
         try PrivateStorage.preparePrivateDirectory(fileURL.deletingLastPathComponent())
-        let file = CorrectionFile(version: 1, corrections: corrections)
+        let file = CorrectionFile(
+            version: 1,
+            corrections: corrections,
+            vocabulary: vocabulary
+        )
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -279,10 +354,32 @@ actor CorrectionStore {
     private struct CorrectionFile: Codable {
         let version: Int
         let corrections: [SpeechCorrection]
+        let vocabulary: [VocabularyTerm]
 
-        init(version: Int, corrections: [SpeechCorrection]) {
+        init(
+            version: Int,
+            corrections: [SpeechCorrection],
+            vocabulary: [VocabularyTerm]
+        ) {
             self.version = version
             self.corrections = corrections
+            self.vocabulary = vocabulary
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case version
+            case corrections
+            case vocabulary
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            version = try container.decode(Int.self, forKey: .version)
+            corrections = try container.decode([SpeechCorrection].self, forKey: .corrections)
+            vocabulary = try container.decodeIfPresent(
+                [VocabularyTerm].self,
+                forKey: .vocabulary
+            ) ?? []
         }
     }
 

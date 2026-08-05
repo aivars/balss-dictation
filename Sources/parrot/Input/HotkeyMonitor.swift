@@ -3,24 +3,31 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 
-/// Watches a single modifier key (default: Fn) and emits press/release edges.
+/// Watches the configured dictation key and emits press/release edges.
 /// Requires Accessibility permission. If the tap fails to register, callers
 /// will see an error from `start()`.
 final class HotkeyMonitor {
     enum Event { case pressed, released }
     enum HotkeyError: Error { case tapCreateFailed }
 
-    /// Mask of the modifier we treat as the hotkey. Fn = `.maskSecondaryFn`.
-    private let mask: CGEventFlags
+    private var hotkey: DictationHotkey
     private let debug: Bool
     private var onEvent: ((Event) -> Void)?
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var isPressed = false
 
-    init(mask: CGEventFlags = .maskSecondaryFn, debug: Bool = false) {
-        self.mask = mask
+    init(hotkey: DictationHotkey = .default, debug: Bool = false) {
+        self.hotkey = hotkey
         self.debug = debug
+    }
+
+    func update(hotkey: DictationHotkey) {
+        if isPressed {
+            isPressed = false
+            onEvent?(.released)
+        }
+        self.hotkey = hotkey
     }
 
     func start(onEvent: @escaping (Event) -> Void) throws {
@@ -47,7 +54,7 @@ final class HotkeyMonitor {
             let tap = CGEvent.tapCreate(
                 tap: .cgSessionEventTap,
                 place: .headInsertEventTap,
-                options: .listenOnly,
+                options: .defaultTap,
                 eventsOfInterest: mask,
                 callback: hotkeyCallback,
                 userInfo: userInfo
@@ -76,7 +83,7 @@ final class HotkeyMonitor {
         onEvent = nil
     }
 
-    fileprivate func handle(type: CGEventType, event: CGEvent) {
+    func handle(type: CGEventType, event: CGEvent) {
         if debug {
             let flags = event.flags
             let keycode = event.getIntegerValueField(.keyboardEventKeycode)
@@ -86,11 +93,38 @@ final class HotkeyMonitor {
                         .utf8
                 ))
         }
-        guard type == .flagsChanged else { return }
-        let pressed = event.flags.contains(mask)
+        guard let pressed = pressedState(type: type, event: event) else { return }
         guard pressed != isPressed else { return }
         isPressed = pressed
         onEvent?(pressed ? .pressed : .released)
+    }
+
+    func pressedState(type: CGEventType, event: CGEvent) -> Bool? {
+        if hotkey == .fn {
+            guard type == .flagsChanged else { return nil }
+            return event.flags.contains(.maskSecondaryFn)
+        }
+
+        guard let keyCode = hotkey.keyCode else { return nil }
+        let eventKeyCode = CGKeyCode(
+            event.getIntegerValueField(.keyboardEventKeycode)
+        )
+        guard eventKeyCode == keyCode else { return nil }
+
+        if hotkey.isModifierOnly {
+            guard type == .flagsChanged else { return nil }
+            return hotkey.isPressed(in: event.flags)
+        }
+
+        switch type {
+        case .keyDown: return true
+        case .keyUp: return false
+        default: return nil
+        }
+    }
+
+    func shouldConsume(type: CGEventType, event: CGEvent) -> Bool {
+        !hotkey.isModifierOnly && pressedState(type: type, event: event) != nil
     }
 }
 
@@ -109,11 +143,12 @@ private func hotkeyCallback(
         return Unmanaged.passUnretained(event)
     }
 
+    let shouldConsume = monitor.shouldConsume(type: type, event: event)
     let copy = event.copy()
     DispatchQueue.main.async {
         if let copy {
             monitor.handle(type: type, event: copy)
         }
     }
-    return Unmanaged.passUnretained(event)
+    return shouldConsume ? nil : Unmanaged.passUnretained(event)
 }

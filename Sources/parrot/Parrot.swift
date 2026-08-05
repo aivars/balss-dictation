@@ -7,7 +7,7 @@ import WhisperKit
 struct Balss: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "balss",
-        abstract: "Private multilingual dictation for macOS. Hold Fn, speak, release.",
+        abstract: "Private multilingual dictation for macOS. Hold your dictation key, speak, release.",
         subcommands: [Run.self, Setup.self, Doctor.self, Models.self, Install.self],
         defaultSubcommand: Run.self
     )
@@ -60,8 +60,21 @@ struct Run: ParsableCommand {
             ))
         }
 
+        let hotkeyStore = HotkeyPreferencesStore()
+        let hotkeyPreferences: HotkeyPreferences
+        do {
+            hotkeyPreferences = try hotkeyStore.load()
+        } catch {
+            FileHandle.standardError.write(Data(
+                "warning: couldn't load hotkey preferences: \(error); using Fn\n".utf8
+            ))
+            hotkeyPreferences = .default
+        }
+
         if !skipDoctor {
-            let checks = DoctorReport.run()
+            let checks = DoctorReport.run(
+                dictationHotkey: hotkeyPreferences.dictationHotkey
+            )
             if !DoctorReport.allOK(checks) {
                 if !StartupFailure.hasReadableTerminal() {
                     StartupFailure.presentAndExit(checks)
@@ -138,7 +151,10 @@ struct Run: ParsableCommand {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
 
-        let monitor = HotkeyMonitor(debug: debugHotkey)
+        let monitor = HotkeyMonitor(
+            hotkey: hotkeyPreferences.dictationHotkey,
+            debug: debugHotkey
+        )
         let capture = AudioCapture()
         let dumpWav = self.dumpWav
         let echoTranscripts = self.echoTranscripts
@@ -152,6 +168,7 @@ struct Run: ParsableCommand {
                 modelID: chosenModel.id,
                 monitoredLanguages: languagePreferences.monitoredCodes,
                 lastLanguage: languagePreferences.lastUsedCode,
+                dictationHotkey: hotkeyPreferences.dictationHotkey,
                 availableLanguages: chosenModel.isMultilingual
                     ? LanguageCatalog.all
                     : LanguageCatalog.all.filter { $0.code == "en" },
@@ -186,6 +203,15 @@ struct Run: ParsableCommand {
                     try await correctionStore.learn(draft)
                     let hints = await correctionStore.vocabularyHintsByLanguage()
                     await transcriber.updateVocabularyHints(hints)
+                },
+                onVocabulary: { draft in
+                    try await correctionStore.addVocabulary(draft)
+                    let hints = await correctionStore.vocabularyHintsByLanguage()
+                    await transcriber.updateVocabularyHints(hints)
+                },
+                onDictationHotkeyChanged: { hotkey in
+                    try hotkeyStore.save(HotkeyPreferences(dictationHotkey: hotkey))
+                    monitor.update(hotkey: hotkey)
                 }
             )
         }
@@ -238,14 +264,15 @@ struct Run: ParsableCommand {
                     }
                 case .released:
                     let samples = capture.stop()
-                    MainActor.assumeIsolated {
-                        overlay?.show(.transcribing)
-                        menuBar.setTranscribing()
-                    }
                     let seconds = Double(samples.count) / AudioCapture.targetSampleRate
-                    let rms = computeRMS(samples)
+                    let signal = measureAudioSignal(samples)
                     FileHandle.standardError.write(Data(
-                        String(format: "○ captured %.2fs · rms %.3f\n", seconds, rms).utf8
+                        String(
+                            format: "○ captured %.2fs · rms %.5f · peak %.5f\n",
+                            seconds,
+                            signal.rms,
+                            signal.peak
+                        ).utf8
                     ))
                     if dumpWav, !samples.isEmpty {
                         let url = PrivateStorage.debugWAVURL
@@ -262,6 +289,20 @@ struct Run: ParsableCommand {
                             menuBar.setRecording(false)
                         }
                         return
+                    }
+                    guard signal.hasUsableInput else {
+                        FileHandle.standardError.write(Data(
+                            "  microphone input is silent or too quiet; skipping transcription\n".utf8
+                        ))
+                        MainActor.assumeIsolated {
+                            overlay?.showNoAudio()
+                            menuBar.setNoAudio()
+                        }
+                        return
+                    }
+                    MainActor.assumeIsolated {
+                        overlay?.show(.transcribing)
+                        menuBar.setTranscribing()
                     }
                     Task {
                         let started = Date()
@@ -331,7 +372,7 @@ struct Run: ParsableCommand {
 
         let monitored = languagePreferences.monitoredCodes.joined(separator: ",")
         FileHandle.standardError.write(Data(
-            "listening on fn hold · model: \(chosenModel.id) · languages: \(monitored) · ^C to quit\n".utf8
+            "listening on \(hotkeyPreferences.dictationHotkey.displayName) hold · model: \(chosenModel.id) · languages: \(monitored) · ^C to quit\n".utf8
         ))
         app.run()
     }
@@ -339,11 +380,12 @@ struct Run: ParsableCommand {
 
 struct Doctor: ParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Check microphone, accessibility, and Fn key configuration."
+        abstract: "Check microphone, accessibility, and dictation-key configuration."
     )
 
     func run() throws {
-        let checks = DoctorReport.run()
+        let hotkey = (try? HotkeyPreferencesStore().load().dictationHotkey) ?? .default
+        let checks = DoctorReport.run(dictationHotkey: hotkey)
         DoctorReport.print(checks)
         if !DoctorReport.allOK(checks) {
             throw ExitCode(1)

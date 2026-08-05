@@ -9,7 +9,7 @@
 <p align="center"><strong>Private multilingual dictation for macOS.</strong></p>
 
 <p align="center">
-  Hold <kbd>fn</kbd>, speak naturally, release, and keep typing.<br>
+  Hold your dictation key, speak naturally, release, and keep typing.<br>
   Balss chooses from the languages you monitor and learns only the corrections you save.
 </p>
 
@@ -56,6 +56,7 @@ for the current built-in behavior.
 - Favors the last-used language only when competing results are close
 - Learns corrections you explicitly save, scoped by language
 - Feeds corrected vocabulary back to Whisper as recognition hints
+- Lets you record the physical key you want to use for dictation
 - Runs WhisperKit and Core ML locally; no account or cloud transcript history
 - Stores operational logs without transcript text by default
 - Installs as a real `Balss.app`, discoverable from Finder and Spotlight
@@ -93,7 +94,7 @@ shows that preparation is in progress.
 1. Press <kbd>Command</kbd>–<kbd>Space</kbd>, type **Balss**, and open the app.
 2. Look for the waveform in the menu bar; Balss has no Dock window while it runs.
 3. Focus any editable text field.
-4. Hold <kbd>fn</kbd>, speak, and release.
+4. Hold your configured dictation key (<kbd>fn</kbd> by default), speak, and release.
 5. Balss inserts the transcript at the cursor.
 
 If Balss cannot start after a Finder or Spotlight launch, it now shows a visible
@@ -104,6 +105,22 @@ To start it automatically at login:
 ```sh
 ~/.local/bin/balss install --launch-at-login
 ```
+
+## Dictation key
+
+Open the menu-bar waveform and choose **Dictation key**. The short preset list
+contains Fn, Right Shift, Right Option, and Right Control. For anything else,
+choose **Record another key…** and press the physical key you want to use. The
+change applies immediately and is stored in `~/.config/balss/hotkey.json`.
+
+A recorded non-modifier key is reserved globally while Balss runs, so it starts
+dictation instead of typing into the focused app. Press Escape to cancel the key
+recorder.
+
+For an external keyboard with programmable buttons, mapping a button to F18 and
+then recording it in Balss remains a reliable option: F18 has clean press/release
+events and rarely conflicts with macOS or applications. Fn remains the default
+for built-in Mac keyboards.
 
 ## Languages
 
@@ -127,7 +144,13 @@ Preferences are stored at `~/.config/balss/languages.json`.
 ## Personal corrections
 
 Balss does not continuously record you or retrain an acoustic model. It learns
-only a correction you explicitly save:
+only vocabulary and corrections you explicitly save.
+
+For names, acronyms, product terms, and ambiguous words such as `app`, open the
+menu-bar waveform and choose **Add vocabulary…**. This biases future recognition
+without blindly replacing a valid word such as `up` after transcription.
+
+For a recurring transcription error:
 
 1. Dictate normally.
 2. Open the menu-bar waveform.

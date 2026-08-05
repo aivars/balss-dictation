@@ -9,6 +9,7 @@ final class RecordingOverlay {
         case hidden
         case recording
         case transcribing
+        case noAudio
     }
 
     private var window: NSPanel?
@@ -41,6 +42,14 @@ final class RecordingOverlay {
         let window = self.window
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
             window?.orderOut(nil)
+        }
+    }
+
+    func showNoAudio() {
+        show(.noAudio)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { [weak self] in
+            guard let self, self.model.state == .noAudio else { return }
+            self.hide()
         }
     }
 
@@ -97,7 +106,7 @@ final class OverlayModel: ObservableObject {
     @Published var levels: [Float] = Array(repeating: 0, count: barCount)
 
     func pushLevel(_ level: Float) {
-        let shaped = min(1.0, sqrt(max(0, level)) * 3.4)
+        let shaped = normalizedRecordingLevel(level)
         var next = [Float]()
         next.reserveCapacity(Self.barCount)
         for i in 0..<Self.barCount {
@@ -142,8 +151,21 @@ private struct OverlayPill: View {
                 .controlSize(.small)
                 .scaleEffect(0.8)
                 .frame(width: 54, height: 22)
+        case .noAudio:
+            Image(systemName: "mic.slash.fill")
+                .foregroundStyle(Color.orange)
+                .frame(width: 54, height: 22)
         }
     }
+}
+
+/// Convert a raw linear RMS value into a useful visual range. Voice captured
+/// by a Mac microphone is commonly far below 1.0, so linear display makes
+/// healthy input look motionless.
+func normalizedRecordingLevel(_ rms: Float) -> Float {
+    guard rms > 0 else { return 0 }
+    let decibels = 20 * log10(rms)
+    return min(1, max(0, (decibels + 60) / 48))
 }
 
 private struct Waveform: View {

@@ -2,8 +2,9 @@
 
 ## Product boundary
 
-Balss is a macOS menu-bar app backed by one SwiftPM executable. Hold
-`fn`, speak, and release; the result is inserted at the focused cursor.
+Balss is a macOS menu-bar app backed by one SwiftPM executable. Hold the
+configured dictation key, speak, and release; the result is inserted at the
+focused cursor.
 
 The fork keeps transcription on-device and adds two bounded forms of
 personalization:
@@ -30,7 +31,7 @@ Feature folders remain inside one executable target:
 ```text
 Sources/parrot/
   Audio/              microphone capture and WAV debugging
-  Input/              global fn monitor and text injection
+  Input/              configurable global hotkey and text injection
   Languages/          catalog, preferences, and selection policy
   Models/             transcription model registry
   Personalization/    explicit correction persistence and application
@@ -42,11 +43,12 @@ Sources/parrot/
 
 ## Runtime flow
 
-1. `Run` checks permissions and loads language preferences.
+1. `Run` checks permissions and loads language and hotkey preferences.
 2. `CorrectionStore` loads local correction pairs.
 3. `WhisperKitTranscriber` receives the correction vocabulary as prompt hints
    and warms the selected model.
-4. `HotkeyMonitor` emits press and release edges for `fn`.
+4. `HotkeyMonitor` emits press and release edges for the configured physical
+   dictation key and reserves recorded non-modifier keys from other apps.
 5. `AudioCapture` records 16 kHz mono floating-point samples while held.
 6. On release, the transcriber chooses a language and returns a `Transcript`
    containing text plus its language code.
@@ -112,6 +114,7 @@ store passes `nil` and keeps baseline decoding.
 
 ```text
 ~/.config/balss/languages.json    monitored and last-used languages
+~/.config/balss/hotkey.json       selected or recorded physical dictation key
 ~/.config/balss/corrections.json explicit personal corrections
 ~/Library/Logs/Balss/             transcript-free operational logs
 ~/Library/Caches/Balss/           opt-in latest debug recording
@@ -140,6 +143,7 @@ temporary regular activation policy to make their remediation alert visible.
 - selected model
 - last language
 - monitored-language checkboxes
+- preset selection and native physical-key recording
 - correction capture and correction-file access
 - quit
 
@@ -186,6 +190,7 @@ The automated tests cover:
 - decoder-hint language scoping, priority preservation, and token bounds
 - transcript redaction plus private log and debug-audio permissions
 - transcript sanitization
+- hotkey migration, physical-key persistence, modifier edges, and key reservation
 
 Microphone routing, macOS permissions, model download, real speech quality, and
 text injection require manual validation on Apple Silicon hardware.

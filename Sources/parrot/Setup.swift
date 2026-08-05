@@ -28,10 +28,11 @@ struct Setup: ParsableCommand {
         print("===========")
         print()
         try configureLanguages()
+        let hotkey = (try? HotkeyPreferencesStore().load().dictationHotkey) ?? .default
         print()
         print("Balss needs two permissions:")
-        print("  1. Accessibility — to detect the Fn key globally and inject text at the cursor.")
-        print("  2. Microphone — to record audio while you hold Fn.")
+        print("  1. Accessibility — to detect \(hotkey.displayName) globally and inject text at the cursor.")
+        print("  2. Microphone — to record audio while you hold \(hotkey.displayName).")
         print()
         print("For the installed app, enable Balss. CLI development runs may use your terminal's grant.")
         print()

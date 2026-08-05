@@ -142,6 +142,38 @@ func rejectsEmptyCorrection() async throws {
 }
 
 @Test
+func vocabularyBiasesRecognitionWithoutReplacingOrdinaryWords() async throws {
+    let directory = temporaryCorrectionDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let fileURL = directory.appendingPathComponent("corrections.json")
+    let store = CorrectionStore(fileURL: fileURL)
+
+    try await store.addVocabulary(VocabularyDraft(
+        term: "app",
+        languageCode: "en"
+    ))
+
+    #expect(await store.apply(to: "move it up", languageCode: "en") == "move it up")
+    #expect(await store.vocabularyHintsByLanguage()["en"] == ["app"])
+
+    let reloaded = CorrectionStore(fileURL: fileURL)
+    #expect(await reloaded.vocabularyHintsByLanguage()["en"] == ["app"])
+}
+
+@Test
+func vocabularyLoadsFromCorrectionFilesThatPredateVocabulary() async throws {
+    let directory = temporaryCorrectionDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let fileURL = directory.appendingPathComponent("corrections.json")
+    try Data("{\"version\":1,\"corrections\":[]}".utf8).write(to: fileURL)
+
+    let store = CorrectionStore(fileURL: fileURL)
+    #expect(store.startupWarning == nil)
+    #expect(await store.vocabularyHintsByLanguage().isEmpty)
+}
+
+@Test
 func modelCacheUsesApplicationSupport() {
     let cache = WhisperKitTranscriber.modelCacheDirectory
     #expect(cache.lastPathComponent == "Balss")

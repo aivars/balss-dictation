@@ -9,7 +9,7 @@
 <p align="center"><strong>Privāta daudzvalodu diktēšana macOS vidē.</strong></p>
 
 <p align="center">
-  Turi nospiestu <kbd>fn</kbd>, runā, atlaid taustiņu un turpini rakstīt.<br>
+  Turi nospiestu izvēlēto diktēšanas taustiņu, runā, atlaid un turpini rakstīt.<br>
   Balss izvēlas vienu no tavām valodām un iemācās tikai tos labojumus, kurus saglabā pats.
 </p>
 
@@ -57,6 +57,7 @@ Aktuālo iebūvētās Diktēšanas darbību apraksta
 - Iepriekšējai valodai dod priekšroku tikai tad, ja rezultāti ir līdzīgi
 - Iemācās tikai tavus saglabātos, valodai piesaistītos labojumus
 - Pareizo vārdu nodod Whisper arī kā nākamo atpazīšanas norādi
+- Diktēšanai ļauj ierakstīt vēlamo fizisko tastatūras taustiņu
 - WhisperKit un Core ML darbojas lokāli; nav vajadzīgs konts vai mākoņa vēsture
 - Pēc noklusējuma žurnālos nesaglabā atpazīto tekstu
 - Tiek instalēta kā īsta `Balss.app`, ko atrod Finder un Spotlight
@@ -94,7 +95,7 @@ norāda, ka sagatavošana turpinās.
 1. Nospied <kbd>Command</kbd>–<kbd>Space</kbd>, ieraksti **Balss** un atver lietotni.
 2. Atrodi skaņas viļņa ikonu izvēļņu joslā; darbības laikā Balss nav Dock loga.
 3. Novieto kursoru jebkurā rediģējamā teksta laukā.
-4. Turi nospiestu <kbd>fn</kbd>, runā un atlaid taustiņu.
+4. Turi nospiestu izvēlēto diktēšanas taustiņu (pēc noklusējuma <kbd>fn</kbd>), runā un atlaid.
 5. Balss ievieto atpazīto tekstu kursora vietā.
 
 Ja pēc palaišanas no Finder vai Spotlight trūkst atļaujas, Balss tagad parāda
@@ -106,6 +107,21 @@ Automātiskai palaišanai pēc pieslēgšanās:
 ```sh
 ~/.local/bin/balss install --launch-at-login
 ```
+
+## Diktēšanas taustiņš
+
+Atver izvēļņu joslas skaņas viļņa izvēlni un sadaļā **Dictation key** izvēlies
+Fn, labo Shift, labo Option vai labo Control taustiņu. Lai lietotu citu taustiņu,
+izvēlies **Record another key…** un nospied vēlamo fizisko taustiņu. Izmaiņa
+stājas spēkā uzreiz un tiek saglabāta `~/.config/balss/hotkey.json`.
+
+Ierakstīts taustiņš, kas nav modifikatora taustiņš, Balss darbības laikā tiek
+rezervēts globāli: tas sāk diktēšanu, nevis ievada rakstzīmi aktīvajā lietotnē.
+Lai atceltu taustiņa ierakstīšanu, nospied Escape.
+
+Programmējamai ārējās tastatūras pogai vari piešķirt F18 un pēc tam to ierakstīt
+Balss: tam ir skaidri nospiešanas un atlaišanas notikumi, un tas reti konfliktē
+ar macOS vai citām lietotnēm. Iebūvētajai Mac tastatūrai Fn paliek noklusējums.
 
 ## Valodas
 

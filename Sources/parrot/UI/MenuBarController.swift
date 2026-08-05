@@ -10,35 +10,52 @@ final class MenuBarController {
     private let stateLabel: NSMenuItem
     private let lastLanguageLabel: NSMenuItem
     private let monitoredLanguagesItem: NSMenuItem
+    private let dictationKeyItem: NSMenuItem
+    private let hotkeyMenu: NSMenu
     private let correctLastItem: NSMenuItem
     private let modelID: String
     private let correctionsFileURL: URL
     private let onLanguagesChanged: ([String]) -> Void
     private let onCorrection: (CorrectionDraft) async throws -> Void
+    private let onVocabulary: (VocabularyDraft) async throws -> Void
+    private let onDictationHotkeyChanged: (DictationHotkey) throws -> Void
     private var monitoredCodes: Set<String>
+    private var dictationHotkey: DictationHotkey
     private var languageItems: [String: NSMenuItem] = [:]
+    private var hotkeyItems: [DictationHotkey: NSMenuItem] = [:]
+    private var recordedHotkeyItem: NSMenuItem?
     private var lastTranscript: (text: String, languageCode: String?)?
 
     init(
         modelID: String,
         monitoredLanguages: [String],
         lastLanguage: String?,
+        dictationHotkey: DictationHotkey,
         availableLanguages: [SpeechLanguage],
         correctionsFileURL: URL,
         onLanguagesChanged: @escaping ([String]) -> Void,
-        onCorrection: @escaping (CorrectionDraft) async throws -> Void
+        onCorrection: @escaping (CorrectionDraft) async throws -> Void,
+        onVocabulary: @escaping (VocabularyDraft) async throws -> Void,
+        onDictationHotkeyChanged: @escaping (DictationHotkey) throws -> Void
     ) {
         self.modelID = modelID
         self.monitoredCodes = Set(monitoredLanguages)
+        self.dictationHotkey = dictationHotkey
         self.correctionsFileURL = correctionsFileURL
         self.onLanguagesChanged = onLanguagesChanged
         self.onCorrection = onCorrection
+        self.onVocabulary = onVocabulary
+        self.onDictationHotkeyChanged = onDictationHotkeyChanged
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
         let menu = NSMenu()
         menu.autoenablesItems = false
 
-        stateLabel = NSMenuItem(title: "idle · hold fn to dictate", action: nil, keyEquivalent: "")
+        stateLabel = NSMenuItem(
+            title: Self.idleTitle(for: dictationHotkey),
+            action: nil,
+            keyEquivalent: ""
+        )
         stateLabel.isEnabled = false
         menu.addItem(stateLabel)
 
@@ -63,6 +80,15 @@ final class MenuBarController {
         monitoredLanguagesItem.submenu = languagesMenu
         menu.addItem(monitoredLanguagesItem)
 
+        dictationKeyItem = NSMenuItem(
+            title: "Dictation key: \(dictationHotkey.displayName)",
+            action: nil,
+            keyEquivalent: ""
+        )
+        hotkeyMenu = NSMenu(title: "Dictation key")
+        dictationKeyItem.submenu = hotkeyMenu
+        menu.addItem(dictationKeyItem)
+
         correctLastItem = NSMenuItem(
             title: "Correct last dictation…",
             action: #selector(correctLastClicked),
@@ -82,7 +108,37 @@ final class MenuBarController {
             languageItems[language.code] = item
         }
 
+        for (index, hotkey) in DictationHotkey.menuPresets.enumerated() {
+            let item = NSMenuItem(
+                title: hotkey.displayName,
+                action: #selector(dictationHotkeyClicked(_:)),
+                keyEquivalent: ""
+            )
+            item.target = self
+            item.representedObject = index
+            item.state = hotkey == dictationHotkey ? .on : .off
+            hotkeyMenu.addItem(item)
+            hotkeyItems[hotkey] = item
+        }
+
+        hotkeyMenu.addItem(.separator())
+        let recordHotkey = NSMenuItem(
+            title: "Record another key…",
+            action: #selector(recordDictationHotkeyClicked),
+            keyEquivalent: ""
+        )
+        recordHotkey.target = self
+        hotkeyMenu.addItem(recordHotkey)
+
         menu.addItem(.separator())
+
+        let addVocabulary = NSMenuItem(
+            title: "Add vocabulary…",
+            action: #selector(addVocabularyClicked),
+            keyEquivalent: ""
+        )
+        addVocabulary.target = self
+        menu.addItem(addVocabulary)
 
         correctLastItem.target = self
         correctLastItem.isEnabled = false
@@ -107,11 +163,12 @@ final class MenuBarController {
         menu.addItem(quit)
 
         statusItem.menu = menu
+        refreshHotkeyMenu()
         configureButton(recording: false)
     }
 
     func setRecording(_ recording: Bool) {
-        stateLabel.title = recording ? "● recording" : "idle · hold fn to dictate"
+        stateLabel.title = recording ? "● recording" : Self.idleTitle(for: dictationHotkey)
     }
 
     func setTranscribing() {
@@ -120,6 +177,10 @@ final class MenuBarController {
 
     func setPreparingModel() {
         stateLabel.title = "preparing speech model…"
+    }
+
+    func setNoAudio() {
+        showTemporaryState("⚠ no microphone audio")
     }
 
     func setLastLanguage(_ code: String?) {
@@ -217,6 +278,65 @@ final class MenuBarController {
         }
     }
 
+    @objc private func addVocabularyClicked() {
+        let termField = NSTextField(string: "")
+        termField.placeholderString = "Name, acronym, or phrase"
+        termField.widthAnchor.constraint(equalToConstant: 320).isActive = true
+
+        let languagePopup = NSPopUpButton()
+        languagePopup.addItem(withTitle: "All monitored languages")
+        for code in monitoredCodes.sorted() {
+            let name = LanguageCatalog.language(for: code)?.displayName ?? code.uppercased()
+            languagePopup.addItem(withTitle: "\(name) (\(code))")
+            languagePopup.lastItem?.representedObject = code
+        }
+        if let lastCode = lastTranscript?.languageCode,
+           let item = languagePopup.itemArray.first(where: {
+               $0.representedObject as? String == lastCode
+           })
+        {
+            languagePopup.select(item)
+        } else if monitoredCodes.count == 1 {
+            languagePopup.selectItem(at: 1)
+        }
+
+        let grid = NSGridView(views: [
+            [NSTextField(labelWithString: "Term:"), termField],
+            [NSTextField(labelWithString: "Language:"), languagePopup],
+        ])
+        grid.rowSpacing = 8
+        grid.columnSpacing = 10
+        grid.column(at: 0).xPlacement = .trailing
+
+        let alert = NSAlert()
+        alert.messageText = "Add to Balss vocabulary"
+        alert.informativeText = """
+        Balss will use this as a recognition hint. It will not blindly replace \
+        similar ordinary words after transcription.
+        """
+        alert.accessoryView = grid
+        alert.addButton(withTitle: "Learn")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = termField
+
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        let draft = VocabularyDraft(
+            term: termField.stringValue,
+            languageCode: languagePopup.selectedItem?.representedObject as? String
+        )
+        let save = onVocabulary
+        Task { [weak self] in
+            do {
+                try await save(draft)
+                self?.showTemporaryState("✓ vocabulary learned")
+            } catch {
+                NSAlert(error: error).runModal()
+            }
+        }
+    }
+
     @objc private func openCorrectionsClicked() {
         NSWorkspace.shared.open(correctionsFileURL)
     }
@@ -241,11 +361,62 @@ final class MenuBarController {
         onLanguagesChanged(monitoredCodes.sorted())
     }
 
+    @objc private func dictationHotkeyClicked(_ sender: NSMenuItem) {
+        guard let index = sender.representedObject as? Int,
+              DictationHotkey.menuPresets.indices.contains(index)
+        else { return }
+        applyDictationHotkey(DictationHotkey.menuPresets[index])
+    }
+
+    @objc private func recordDictationHotkeyClicked() {
+        guard let hotkey = DictationKeyRecorder.record() else { return }
+        applyDictationHotkey(hotkey)
+    }
+
+    private func applyDictationHotkey(_ hotkey: DictationHotkey) {
+        guard hotkey != dictationHotkey else { return }
+
+        do {
+            try onDictationHotkeyChanged(hotkey)
+        } catch {
+            NSAlert(error: error).runModal()
+            return
+        }
+
+        dictationHotkey = hotkey
+        dictationKeyItem.title = "Dictation key: \(hotkey.displayName)"
+        refreshHotkeyMenu()
+        setRecording(false)
+        showTemporaryState("✓ dictation key: \(hotkey.displayName)")
+    }
+
+    private func refreshHotkeyMenu() {
+        if let recordedHotkeyItem {
+            hotkeyMenu.removeItem(recordedHotkeyItem)
+            self.recordedHotkeyItem = nil
+        }
+
+        for (candidate, item) in hotkeyItems {
+            item.state = candidate == dictationHotkey ? .on : .off
+        }
+        if !DictationHotkey.menuPresets.contains(dictationHotkey) {
+            let item = NSMenuItem(
+                title: "Recorded: \(dictationHotkey.displayName)",
+                action: nil,
+                keyEquivalent: ""
+            )
+            item.state = .on
+            item.isEnabled = false
+            hotkeyMenu.insertItem(item, at: 0)
+            recordedHotkeyItem = item
+        }
+    }
+
     private func showTemporaryState(_ title: String) {
         stateLabel.title = title
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             guard let self, self.stateLabel.title == title else { return }
-            self.stateLabel.title = "idle · hold fn to dictate"
+            self.stateLabel.title = Self.idleTitle(for: self.dictationHotkey)
         }
     }
 
@@ -253,5 +424,9 @@ final class MenuBarController {
         guard let code else { return "last language: none yet" }
         let name = LanguageCatalog.language(for: code)?.displayName ?? code.uppercased()
         return "last language: \(name) (\(code))"
+    }
+
+    private static func idleTitle(for hotkey: DictationHotkey) -> String {
+        "idle · hold \(hotkey.displayName) to dictate"
     }
 }
