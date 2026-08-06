@@ -99,8 +99,10 @@ At inference time:
 Vocabulary records from earlier versions remain readable and are preserved on
 write, but are not currently sent to the decoder. A real-model regression test
 showed that non-empty `promptTokens` can make the pinned WhisperKit 0.18 decoder
-return an empty transcript. The menu therefore exposes only deterministic
-corrections until a replacement dependency path passes the same benchmark.
+return an empty transcript. Retesting Argmax OSS 1.0 with prompt encoding copied
+from its official CLI produced the same empty result. The menu therefore
+exposes only deterministic corrections until a replacement dependency path
+passes the same benchmark.
 
 ## Persistence
 

@@ -17,10 +17,16 @@ import WhisperKit
 /// BALSS_VOCAB_BENCH=1 swift test -c release --filter VocabularyPromptIntegration
 /// ```
 ///
-/// The pinned WhisperKit 0.18 dependency is expected to fail the spoken-audio
-/// assertion: a non-empty `promptTokens` value can return an empty transcript.
-/// Keep production prompt wiring disabled until the dependency under
-/// evaluation passes both safety checks here.
+/// Results measured on 2026-08-06 with `whisper-large-v3-turbo`:
+///
+/// | dependency | baseline | one-term prompt |
+/// |---|---|---|
+/// | WhisperKit 0.18.0 | spoken transcript | empty transcript |
+/// | Argmax OSS 1.0.0 | spoken transcript | empty transcript |
+///
+/// The prompt is encoded exactly like Argmax's own CLI: a leading space and
+/// no special tokens. Keep production prompt wiring disabled until a future
+/// dependency passes both safety checks here.
 @Suite("VocabularyPromptIntegration", .serialized)
 struct VocabularyPromptIntegrationTests {
     private static let canonical = "TestFlight"
@@ -46,9 +52,10 @@ struct VocabularyPromptIntegrationTests {
         ))
 
         let audio = try Self.synthesise(Self.utterance, voice: "Samantha")
-        let prompt = try #require(
-            pipeline.tokenizer?.encode(text: "\(Self.canonical).")
-        )
+        let tokenizer = try #require(pipeline.tokenizer)
+        let prompt = tokenizer
+            .encode(text: " \(Self.canonical)")
+            .filter { $0 < tokenizer.specialTokens.specialTokenBegin }
 
         let baseline = try await Self.transcribe(pipeline, audio: audio, prompt: nil)
         let hinted = try await Self.transcribe(pipeline, audio: audio, prompt: prompt)
