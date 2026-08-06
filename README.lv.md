@@ -57,6 +57,7 @@ Aktuālo iebūvētās Diktēšanas darbību apraksta
 - Iepriekšējai valodai dod priekšroku tikai tad, ja rezultāti ir līdzīgi
 - Iemācās tikai tavus saglabātos, valodai piesaistītos labojumus
 - Diktēšanai ļauj ierakstīt vēlamo fizisko tastatūras taustiņu
+- Atmiņā saglabā pēdējos desmit diktātus drošai atgūšanai un kopēšanai
 - WhisperKit un Core ML darbojas lokāli; nav vajadzīgs konts vai mākoņa vēsture
 - Pēc noklusējuma žurnālos nesaglabā atpazīto tekstu
 - Tiek instalēta kā īsta `Balss.app`, ko atrod Finder un Spotlight
@@ -97,6 +98,10 @@ norāda, ka sagatavošana turpinās.
 4. Turi nospiestu izvēlēto diktēšanas taustiņu (pēc noklusējuma <kbd>fn</kbd>), runā un atlaid.
 5. Balss ievieto atpazīto tekstu kursora vietā.
 
+Balss atceras aktīvo teksta lauku ieraksta sākumā. Ja ilgākas atpazīšanas laikā
+fokuss mainās, Balss neraksta tekstu jaunajā vietā. Izvēlne tā vietā paziņo, ka
+diktāts ir gatavs kopēšanai.
+
 Ja pēc palaišanas no Finder vai Spotlight trūkst atļaujas, Balss tagad parāda
 skaidru paziņojumu un atver vajadzīgo System Settings sadaļu, nevis klusām
 aizveras.
@@ -106,6 +111,19 @@ Automātiskai palaišanai pēc pieslēgšanās:
 ```sh
 ~/.local/bin/balss install --launch-at-login
 ```
+
+## Nesenie diktāti
+
+Izvēlnē vienmēr redzama darbība **Copy last dictation — ready**, neatklājot pašu
+tekstu. Līdz deviņiem vecākiem ierakstiem atrodas apakšizvēlnē **Earlier
+dictations** un rāda tikai valodu, laiku un rakstzīmju skaitu. Izvēloties
+ierakstu, tiek kopēts viss tā teksts; **Clear dictation history** nekavējoties
+izdzēš visu sarakstu.
+
+Desmit ierakstu atgūšanas saraksts dzīvo tikai operatīvajā atmiņā un pazūd,
+aizverot Balss. Teksts nonāk kopīgajā macOS starpliktuvē tikai pēc skaidras
+kopēšanas darbības. Citas lietotnes un starpliktuves pārvaldnieki var nolasīt vai
+saglabāt tajā ievietoto tekstu.
 
 ## Diktēšanas taustiņš
 
@@ -172,7 +190,9 @@ vārdiem un terminiem, bet nav personiska balss modeļa trenēšana.
 ## Privātums
 
 - Pēc sākotnējās modeļa lejupielādes audio apstrāde notiek lokāli.
-- Atpazītais teksts un audio pēc noklusējuma netiek saglabāti.
+- Pēdējie desmit atpazītie teksti glabājas tikai procesa operatīvajā atmiņā,
+  netiek rakstīti diskā un pazūd, aizverot Balss vai notīrot vēsturi.
+- Teksts nonāk kopīgajā macOS starpliktuvē tikai pēc skaidras kopēšanas darbības.
 - Darbības žurnālā ir ilgums un rakstzīmju skaits, nevis diktētais teksts.
 - Žurnāli glabājas `~/Library/Logs/Balss/` ar privātām piekļuves tiesībām.
 - `--echo-transcripts` apzināti izvada sensitīvo tekstu stderr.

@@ -14,9 +14,11 @@ personalization:
 2. Explicit corrections: user-approved phrase replacements are persisted and
    applied deterministically after transcription.
 
-Balss does not observe subsequent keyboard edits, retain audio, keep transcript
-history, or train a personalized acoustic model by default. The explicit
-`--echo-transcripts` and `--dump-wav` diagnostics are the only retention paths.
+Balss does not observe subsequent keyboard edits, retain audio, persist
+transcript history, or train a personalized acoustic model by default. It keeps
+only the ten newest transcripts in process memory for recovery. The explicit
+`--echo-transcripts` and `--dump-wav` diagnostics are the only disk/log
+retention paths.
 
 ## Package shape
 
@@ -47,13 +49,18 @@ Sources/parrot/
 2. `CorrectionStore` loads local correction pairs.
 3. `WhisperKitTranscriber` warms the selected model.
 4. `HotkeyMonitor` emits press and release edges for the configured physical
-   dictation key and reserves recorded non-modifier keys from other apps.
+   dictation key and reserves recorded non-modifier keys from other apps. A
+   `FocusedTextTarget` snapshots the frontmost application and focused
+   accessibility element on the press edge.
 5. `AudioCapture` records 16 kHz mono floating-point samples while held.
 6. On release, the transcriber chooses a language and returns a `Transcript`
    containing text plus its language code.
 7. `CorrectionStore` applies corrections for that language.
-8. `TextInjector` inserts the resulting text at the current cursor.
-9. The language and correction state are persisted for future dictations;
+8. `DictationHistory` records the result in its ten-entry in-memory buffer.
+9. If the original text target still owns focus, `TextInjector` inserts the
+   result. Otherwise Balss leaves the new focus untouched and exposes copy
+   actions in the menu.
+10. The language and correction state are persisted for future dictations;
    completion logs retain timing and character count, not transcript text.
 
 ## Language selection
@@ -143,6 +150,8 @@ temporary regular activation policy to make their remediation alert visible.
 - monitored-language checkboxes
 - preset selection and native physical-key recording
 - correction capture and correction-file access
+- a content-free **Copy last dictation** action and metadata-only submenu for
+  up to nine earlier in-memory dictations
 - quit
 
 `RecordingOverlay` is a borderless, click-through panel used for recording and
@@ -161,14 +170,18 @@ inside the installed app bundle.
 ## Privacy boundary
 
 Transcription and correction application are local. Corrections contain only
-the phrases the user explicitly submits. Completion logs contain duration and
-character count, live inside a `0700` user directory, and are `0600` files.
+the phrases the user explicitly submits. The newest ten transcripts live only
+in process memory; their menu labels expose language, time, and character count
+but not text. Explicit copy actions place text on the shared system clipboard,
+where other applications or clipboard managers may retain it. Completion logs
+contain duration and character count, live inside a `0700` user directory, and
+are `0600` files.
 Balss does not, by default:
 
 - upload audio or corrections
 - inspect nearby screen text
 - monitor how inserted text is edited
-- retain a transcript log
+- persist a transcript history or retain a transcript log
 - retain recorded audio
 - automatically contribute training data
 
@@ -189,6 +202,7 @@ The automated tests cover:
 - transcript redaction plus private log and debug-audio permissions
 - transcript sanitization
 - hotkey migration, physical-key persistence, modifier edges, and key reservation
+- bounded newest-first dictation history, metadata, clearing, and empty-result handling
 
 Microphone routing, macOS permissions, model download, real speech quality, and
 text injection require manual validation on Apple Silicon hardware.

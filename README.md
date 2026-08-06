@@ -56,6 +56,7 @@ for the current built-in behavior.
 - Favors the last-used language only when competing results are close
 - Learns corrections you explicitly save, scoped by language
 - Lets you record the physical key you want to use for dictation
+- Keeps the last ten dictations in memory for focus-safe recovery and copying
 - Runs WhisperKit and Core ML locally; no account or cloud transcript history
 - Stores operational logs without transcript text by default
 - Installs as a real `Balss.app`, discoverable from Finder and Spotlight
@@ -96,6 +97,10 @@ shows that preparation is in progress.
 4. Hold your configured dictation key (<kbd>fn</kbd> by default), speak, and release.
 5. Balss inserts the transcript at the cursor.
 
+Balss remembers the focused field from the start of recording. If focus changes
+while a long transcription is processing, Balss does not type into the new
+location. The menu reports that the dictation is ready to copy instead.
+
 If Balss cannot start after a Finder or Spotlight launch, it now shows a visible
 alert and opens the relevant System Settings pane instead of silently exiting.
 
@@ -104,6 +109,19 @@ To start it automatically at login:
 ```sh
 ~/.local/bin/balss install --launch-at-login
 ```
+
+## Recent dictations
+
+The menu keeps **Copy last dictation — ready** visible without exposing the
+transcript itself. Up to nine older entries sit behind **Earlier dictations**
+and are labeled only with language, time, and character count. Selecting an
+entry copies its complete text; **Clear dictation history** removes everything
+immediately.
+
+The ten-entry recovery buffer exists only in memory and disappears when Balss
+quits. Text reaches the shared macOS clipboard only when you explicitly choose
+a copy action. Other applications and clipboard managers may read or retain
+anything placed there.
 
 ## Dictation key
 
@@ -172,7 +190,10 @@ does not claim to be personalized voice-model training.
 ## Privacy
 
 - Audio is processed locally after the initial model download.
-- Transcripts and audio are not retained by default.
+- The last ten transcripts are held only in process memory and are never
+  written to disk; they disappear when Balss quits or history is cleared.
+- Transcript text enters the shared macOS clipboard only through an explicit
+  copy action.
 - Completion logs contain duration and character count, not dictated text.
 - Logs live under `~/Library/Logs/Balss/` with private permissions.
 - `--echo-transcripts` explicitly prints sensitive text to stderr.

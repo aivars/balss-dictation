@@ -12,6 +12,9 @@ final class MenuBarController {
     private let monitoredLanguagesItem: NSMenuItem
     private let dictationKeyItem: NSMenuItem
     private let hotkeyMenu: NSMenu
+    private let copyLastItem: NSMenuItem
+    private let earlierDictationsItem: NSMenuItem
+    private let earlierDictationsMenu: NSMenu
     private let correctLastItem: NSMenuItem
     private let modelID: String
     private let correctionsFileURL: URL
@@ -24,6 +27,7 @@ final class MenuBarController {
     private var hotkeyItems: [DictationHotkey: NSMenuItem] = [:]
     private var recordedHotkeyItem: NSMenuItem?
     private var lastTranscript: (text: String, languageCode: String?)?
+    private var dictationHistory = DictationHistory()
 
     init(
         modelID: String,
@@ -91,6 +95,18 @@ final class MenuBarController {
             action: #selector(correctLastClicked),
             keyEquivalent: ""
         )
+        copyLastItem = NSMenuItem(
+            title: "Copy last dictation",
+            action: #selector(copyLastDictationClicked),
+            keyEquivalent: ""
+        )
+        earlierDictationsItem = NSMenuItem(
+            title: "Earlier dictations (0)",
+            action: nil,
+            keyEquivalent: ""
+        )
+        earlierDictationsMenu = NSMenu(title: "Earlier dictations")
+        earlierDictationsItem.submenu = earlierDictationsMenu
 
         for language in availableLanguages {
             let item = NSMenuItem(
@@ -129,6 +145,12 @@ final class MenuBarController {
 
         menu.addItem(.separator())
 
+        copyLastItem.target = self
+        copyLastItem.isEnabled = false
+        menu.addItem(copyLastItem)
+
+        menu.addItem(earlierDictationsItem)
+
         correctLastItem.target = self
         correctLastItem.isEnabled = false
         menu.addItem(correctLastItem)
@@ -152,6 +174,7 @@ final class MenuBarController {
         menu.addItem(quit)
 
         statusItem.menu = menu
+        rebuildEarlierDictationsMenu()
         refreshHotkeyMenu()
         configureButton(recording: false)
     }
@@ -177,9 +200,20 @@ final class MenuBarController {
     }
 
     func setLastTranscript(_ text: String, languageCode: String?) {
-        lastTranscript = text.isEmpty ? nil : (text, languageCode)
+        guard dictationHistory.add(text: text, languageCode: languageCode) != nil else {
+            return
+        }
+        lastTranscript = (text, languageCode)
+        copyLastItem.title = "Copy last dictation — ready"
+        copyLastItem.state = .on
+        copyLastItem.isEnabled = true
         correctLastItem.isEnabled = lastTranscript != nil
+        rebuildEarlierDictationsMenu()
         setLastLanguage(languageCode)
+    }
+
+    func setDictationReadyToCopy() {
+        showTemporaryState("✓ dictation ready to copy")
     }
 
     private func configureButton(recording: Bool) {
@@ -210,6 +244,96 @@ final class MenuBarController {
 
     @objc private func quitClicked() {
         NSApp.terminate(nil)
+    }
+
+    @objc private func copyLastDictationClicked() {
+        guard let entry = dictationHistory.entries.first else {
+            NSSound.beep()
+            return
+        }
+        guard copyToPasteboard(entry.text) else { return }
+        copyLastItem.title = "Copy last dictation"
+        copyLastItem.state = .off
+        showTemporaryState("✓ last dictation copied")
+    }
+
+    @objc private func copyEarlierDictationClicked(_ sender: NSMenuItem) {
+        guard dictationHistory.entries.indices.contains(sender.tag) else {
+            NSSound.beep()
+            return
+        }
+        guard copyToPasteboard(dictationHistory.entries[sender.tag].text) else { return }
+        showTemporaryState("✓ earlier dictation copied")
+    }
+
+    @objc private func clearDictationHistoryClicked() {
+        dictationHistory.removeAll()
+        lastTranscript = nil
+        copyLastItem.title = "Copy last dictation"
+        copyLastItem.state = .off
+        copyLastItem.isEnabled = false
+        correctLastItem.isEnabled = false
+        rebuildEarlierDictationsMenu()
+        showTemporaryState("✓ dictation history cleared")
+    }
+
+    private func copyToPasteboard(_ text: String) -> Bool {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        guard pasteboard.setString(text, forType: .string) else {
+            NSSound.beep()
+            return false
+        }
+        FileHandle.standardError.write(Data(
+            "  copied dictation · \(text.count) chars\n".utf8
+        ))
+        return true
+    }
+
+    private func rebuildEarlierDictationsMenu() {
+        earlierDictationsMenu.removeAllItems()
+        let earlierEntries = dictationHistory.entries.dropFirst()
+        earlierDictationsItem.title = "Earlier dictations (\(earlierEntries.count))"
+
+        if earlierEntries.isEmpty {
+            let empty = NSMenuItem(
+                title: "No earlier dictations",
+                action: nil,
+                keyEquivalent: ""
+            )
+            empty.isEnabled = false
+            earlierDictationsMenu.addItem(empty)
+        } else {
+            for (index, entry) in dictationHistory.entries.enumerated().dropFirst() {
+                let item = NSMenuItem(
+                    title: Self.metadataTitle(for: entry),
+                    action: #selector(copyEarlierDictationClicked(_:)),
+                    keyEquivalent: ""
+                )
+                item.target = self
+                item.tag = index
+                earlierDictationsMenu.addItem(item)
+            }
+        }
+
+        earlierDictationsMenu.addItem(.separator())
+        let clear = NSMenuItem(
+            title: "Clear dictation history",
+            action: #selector(clearDictationHistoryClicked),
+            keyEquivalent: ""
+        )
+        clear.target = self
+        clear.isEnabled = !dictationHistory.entries.isEmpty
+        earlierDictationsMenu.addItem(clear)
+    }
+
+    private static func metadataTitle(for entry: DictationHistoryEntry) -> String {
+        let language = entry.languageCode
+            .flatMap { LanguageCatalog.language(for: $0)?.displayName }
+            ?? "Unknown language"
+        let time = entry.createdAt.formatted(date: .omitted, time: .shortened)
+        let unit = entry.characterCount == 1 ? "character" : "characters"
+        return "\(language) · \(time) · \(entry.characterCount) \(unit)"
     }
 
     @objc private func correctLastClicked() {

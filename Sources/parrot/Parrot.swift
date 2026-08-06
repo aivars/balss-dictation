@@ -239,11 +239,15 @@ struct Run: ParsableCommand {
         }
         MainActor.assumeIsolated { menuBar.setRecording(false) }
 
+        var focusedTextTarget: FocusedTextTarget?
         do {
             try monitor.start { event in
                 switch event {
                 case .pressed:
                     do {
+                        focusedTextTarget = MainActor.assumeIsolated {
+                            FocusedTextTarget.capture()
+                        }
                         try capture.start()
                         FileHandle.standardError.write(Data("● recording\n".utf8))
                         MainActor.assumeIsolated {
@@ -251,9 +255,12 @@ struct Run: ParsableCommand {
                             menuBar.setRecording(true)
                         }
                     } catch {
+                        focusedTextTarget = nil
                         FileHandle.standardError.write(Data("capture failed: \(error)\n".utf8))
                     }
                 case .released:
+                    let insertionTarget = focusedTextTarget
+                    focusedTextTarget = nil
                     let samples = capture.stop()
                     let seconds = Double(samples.count) / AudioCapture.targetSampleRate
                     let signal = measureAudioSignal(samples)
@@ -312,11 +319,18 @@ struct Run: ParsableCommand {
                                 ) + "\n").utf8
                             ))
                             await MainActor.run {
-                                TextInjector.inject(correctedText)
                                 menuBar.setLastTranscript(
                                     correctedText,
                                     languageCode: transcript.languageCode
                                 )
+                                let shouldInject = insertionTarget?.isStillFocused() ?? true
+                                if shouldInject {
+                                    TextInjector.inject(correctedText)
+                                } else {
+                                    FileHandle.standardError.write(Data(
+                                        "  focus changed; dictation kept in recent history\n".utf8
+                                    ))
+                                }
                                 if let languageCode = transcript.languageCode {
                                     var updated = (try? preferencesStore.load())
                                         ?? initialLanguagePreferences
@@ -335,6 +349,9 @@ struct Run: ParsableCommand {
                                 }
                                 overlay?.hide()
                                 menuBar.setRecording(false)
+                                if !shouldInject {
+                                    menuBar.setDictationReadyToCopy()
+                                }
                             }
                         } catch {
                             FileHandle.standardError.write(Data("transcription failed: \(error)\n".utf8))
