@@ -64,9 +64,13 @@ configuration falls back to English only.
 
 - One monitored language: force that language and skip detection.
 - Multiple languages: run Whisper language detection.
-- Same result as the previous dictation: accept the automatic pass.
-- Different monitored result: compare it with a forced pass in the previous
-  language using duration-weighted segment log probabilities.
+- Exactly two monitored languages: compare the automatic result with a forced
+  pass in the other language using duration-weighted segment log probabilities.
+  This deliberately spends one additional decoder pass even when detection
+  agrees with session history, because that agreement may be a sticky error.
+- More than two monitored languages: when detection changes, compare it with a
+  forced pass in the previous language. If it does not change, accept the
+  automatic result rather than choosing an arbitrary alternate.
 - Result outside the monitored set: transcribe again in the previous language,
   or the first monitored language when there is no session history. WhisperKit's
   standalone detector currently exposes only its top result, not a distribution

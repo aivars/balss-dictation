@@ -281,7 +281,7 @@ actor WhisperKitTranscriber: Transcriber {
                 monitored: monitored
             )
             guard chosenLanguage != automatic.language else {
-                return (automatic, "detected")
+                return (automatic, "kept over \(alternativeLanguage)")
             }
             return refinedResult(
                 automatic,

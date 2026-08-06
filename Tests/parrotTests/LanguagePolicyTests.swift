@@ -13,6 +13,39 @@ func previousLanguageIsComparedWhenDetectionSwitches() {
 }
 
 @Test
+func otherLanguageIsComparedWhenDetectionMatchesPreviousLanguage() {
+    #expect(
+        LanguagePolicy.comparisonLanguage(
+            detected: "en",
+            lastUsed: "en",
+            monitored: ["en", "lv"]
+        ) == "lv"
+    )
+}
+
+@Test
+func bothLanguagesAreComparedBeforeSessionHistoryExists() {
+    #expect(
+        LanguagePolicy.comparisonLanguage(
+            detected: "lv",
+            lastUsed: nil,
+            monitored: ["en", "lv"]
+        ) == "en"
+    )
+}
+
+@Test
+func matchingPreviousLanguageDoesNotPickAnArbitraryThirdLanguage() {
+    #expect(
+        LanguagePolicy.comparisonLanguage(
+            detected: "en",
+            lastUsed: "en",
+            monitored: ["en", "lv", "de"]
+        ) == nil
+    )
+}
+
+@Test
 func noComparisonIsNeededForDetectionOutsideMonitoredSet() {
     #expect(
         LanguagePolicy.comparisonLanguage(
@@ -72,6 +105,34 @@ func clearNewLanguageDetectionOverridesPreviousLanguage() {
             lastUsed: "en",
             monitored: ["en", "lv"]
         ) == "lv"
+    )
+}
+
+@Test
+func clearlyBetterAlternativeOverridesPreviousDetectedLanguage() {
+    #expect(
+        LanguagePolicy.chooseLanguage(
+            detected: "en",
+            detectedScore: -0.80,
+            alternative: "lv",
+            alternativeScore: -0.30,
+            lastUsed: "en",
+            monitored: ["en", "lv"]
+        ) == "lv"
+    )
+}
+
+@Test
+func previousDetectedLanguageWinsACloseComparison() {
+    #expect(
+        LanguagePolicy.chooseLanguage(
+            detected: "en",
+            detectedScore: -0.42,
+            alternative: "lv",
+            alternativeScore: -0.50,
+            lastUsed: "en",
+            monitored: ["en", "lv"]
+        ) == "en"
     )
 }
 

@@ -135,7 +135,10 @@ balss setup --languages en,lv,de
 
 With one monitored language, Balss skips language detection and transcribes
 directly in that language. With multiple languages, it detects each utterance.
-When two candidates are close, the last successfully used language gets a
+With exactly two monitored languages, it also transcribes a forced pass in the
+other language and compares both results. This costs one extra decoder pass but
+protects against a sticky misdetection of the previously used language. When
+the two candidates are close, the last successfully used language gets a
 modest preference; a clearly stronger candidate still wins.
 
 Preferences are stored at `~/.config/balss/languages.json`.

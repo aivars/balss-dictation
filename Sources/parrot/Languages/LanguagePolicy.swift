@@ -12,12 +12,23 @@ enum LanguagePolicy {
         monitored: [String]
     ) -> String? {
         guard let detected,
-              monitored.contains(detected),
-              let lastUsed,
-              monitored.contains(lastUsed),
-              detected != lastUsed
+              monitored.contains(detected)
         else { return nil }
-        return lastUsed
+
+        if let lastUsed,
+           monitored.contains(lastUsed),
+           detected != lastUsed
+        {
+            return lastUsed
+        }
+
+        // With exactly two monitored languages there is one unambiguous
+        // alternative. Compare it even when automatic detection agrees with
+        // session history: that agreement may itself be a sticky
+        // misclassification (for example Latvian speech decoded as English
+        // after an English sentence).
+        guard monitored.count == 2 else { return nil }
+        return monitored.first { $0 != detected }
     }
 
     static func selectMonitoredLanguage(
@@ -74,12 +85,17 @@ enum LanguagePolicy {
         guard let detected, monitored.contains(detected) else {
             return alternative
         }
-
-        guard alternative == lastUsed, detected != lastUsed else {
+        guard monitored.contains(alternative) else {
             return detected
         }
 
-        return alternativeScore + bias >= detectedScore ? alternative : detected
+        let adjustedDetectedScore = detectedScore
+            + (detected == lastUsed ? bias : 0)
+        let adjustedAlternativeScore = alternativeScore
+            + (alternative == lastUsed ? bias : 0)
+        return adjustedAlternativeScore > adjustedDetectedScore
+            ? alternative
+            : detected
     }
 
     private static func score(

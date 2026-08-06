@@ -136,8 +136,11 @@ balss setup --languages lv,en,de
 
 Ja uzrauga vienu valodu, Balss izlaiž valodas noteikšanu un atpazīst runu tieši
 šajā valodā. Ja valodas ir vairākas, katrai frāzei valoda tiek noteikta no jauna.
-Ja divi rezultāti ir līdzīgi, nelielu priekšroku saņem pēdējā veiksmīgi lietotā
-valoda; pārliecinoši labāks rezultāts vienmēr uzvar.
+Ja uzrauga tieši divas valodas, Balss papildus atpazīst frāzi, piespiedu kārtā
+izvēloties otru valodu, un salīdzina abus rezultātus. Tas prasa vienu papildu
+dekodētāja gājienu, bet pasargā no iepriekš lietotās valodas atkārtotas kļūdainas
+izvēles. Ja divi rezultāti ir līdzīgi, nelielu priekšroku saņem pēdējā veiksmīgi
+lietotā valoda; pārliecinoši labāks rezultāts vienmēr uzvar.
 
 Iestatījumi glabājas `~/.config/balss/languages.json`.
 
