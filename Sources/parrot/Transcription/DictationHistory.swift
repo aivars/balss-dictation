@@ -7,6 +7,19 @@ struct DictationHistoryEntry: Equatable, Identifiable {
     let createdAt: Date
 
     var characterCount: Int { text.count }
+
+    func menuPreview(maxCharacters: Int = 72) -> String {
+        guard maxCharacters > 0 else { return "" }
+
+        let singleLine = text
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
+        guard singleLine.count > maxCharacters else { return singleLine }
+        guard maxCharacters > 1 else { return "…" }
+
+        let prefix = singleLine.prefix(maxCharacters - 1)
+        return prefix.trimmingCharacters(in: .whitespacesAndNewlines) + "…"
+    }
 }
 
 /// A deliberately in-memory, bounded recovery buffer. Entries are never

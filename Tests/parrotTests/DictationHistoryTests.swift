@@ -37,6 +37,33 @@ func dictationHistoryPreservesLanguageTimeAndCharacterCount() throws {
 }
 
 @Test
+func dictationHistoryMenuPreviewIsSingleLineAndRecognizable() {
+    let entry = DictationHistoryEntry(
+        id: UUID(),
+        text: "First line.\n\nSecond\tline.",
+        languageCode: "en",
+        createdAt: Date()
+    )
+
+    #expect(entry.menuPreview() == "First line. Second line.")
+}
+
+@Test
+func dictationHistoryMenuPreviewIsBounded() {
+    let entry = DictationHistoryEntry(
+        id: UUID(),
+        text: String(repeating: "a", count: 100),
+        languageCode: "en",
+        createdAt: Date()
+    )
+
+    let preview = entry.menuPreview(maxCharacters: 20)
+
+    #expect(preview.count == 20)
+    #expect(preview == String(repeating: "a", count: 19) + "…")
+}
+
+@Test
 func emptyDictationsAreNotAddedToRecoveryHistory() {
     var history = DictationHistory()
 

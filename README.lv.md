@@ -116,9 +116,10 @@ Automātiskai palaišanai pēc pieslēgšanās:
 
 Izvēlnē vienmēr redzama darbība **Copy last dictation — ready**, neatklājot pašu
 tekstu. Līdz deviņiem vecākiem ierakstiem atrodas apakšizvēlnē **Earlier
-dictations** un rāda tikai valodu, laiku un rakstzīmju skaitu. Izvēloties
-ierakstu, tiek kopēts viss tā teksts; **Clear dictation history** nekavējoties
-izdzēš visu sarakstu.
+dictations**. Atverot šo apakšizvēlni, apzināti tiek parādīts īss vienas rindas
+teksta priekšskatījums, valoda un laiks, lai vajadzīgo rezultātu varētu atpazīt,
+nepadarot izvēlni pārmērīgi platu. Izvēloties ierakstu, tiek kopēts viss tā
+teksts; **Clear dictation history** nekavējoties izdzēš visu sarakstu.
 
 Desmit ierakstu atgūšanas saraksts dzīvo tikai operatīvajā atmiņā un pazūd,
 aizverot Balss. Teksts nonāk kopīgajā macOS starpliktuvē tikai pēc skaidras

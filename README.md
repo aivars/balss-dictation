@@ -113,10 +113,11 @@ To start it automatically at login:
 ## Recent dictations
 
 The menu keeps **Copy last dictation — ready** visible without exposing the
-transcript itself. Up to nine older entries sit behind **Earlier dictations**
-and are labeled only with language, time, and character count. Selecting an
-entry copies its complete text; **Clear dictation history** removes everything
-immediately.
+transcript itself. Up to nine older entries sit behind **Earlier dictations**.
+Opening that submenu intentionally reveals a short, single-line text preview,
+plus language and time, so you can recognize the result you need without making
+the menu excessively wide. Selecting an entry copies its complete text;
+**Clear dictation history** removes everything immediately.
 
 The ten-entry recovery buffer exists only in memory and disappears when Balss
 quits. Text reaches the shared macOS clipboard only when you explicitly choose

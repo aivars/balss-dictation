@@ -306,7 +306,7 @@ final class MenuBarController {
         } else {
             for (index, entry) in dictationHistory.entries.enumerated().dropFirst() {
                 let item = NSMenuItem(
-                    title: Self.metadataTitle(for: entry),
+                    title: Self.historyTitle(for: entry),
                     action: #selector(copyEarlierDictationClicked(_:)),
                     keyEquivalent: ""
                 )
@@ -327,13 +327,13 @@ final class MenuBarController {
         earlierDictationsMenu.addItem(clear)
     }
 
-    private static func metadataTitle(for entry: DictationHistoryEntry) -> String {
+    private static func historyTitle(for entry: DictationHistoryEntry) -> String {
+        let preview = entry.menuPreview()
         let language = entry.languageCode
             .flatMap { LanguageCatalog.language(for: $0)?.displayName }
             ?? "Unknown language"
         let time = entry.createdAt.formatted(date: .omitted, time: .shortened)
-        let unit = entry.characterCount == 1 ? "character" : "characters"
-        return "\(language) · \(time) · \(entry.characterCount) \(unit)"
+        return "\(preview)  ·  \(language) · \(time)"
     }
 
     @objc private func correctLastClicked() {

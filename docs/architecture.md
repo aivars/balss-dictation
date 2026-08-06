@@ -150,8 +150,8 @@ temporary regular activation policy to make their remediation alert visible.
 - monitored-language checkboxes
 - preset selection and native physical-key recording
 - correction capture and correction-file access
-- a content-free **Copy last dictation** action and metadata-only submenu for
-  up to nine earlier in-memory dictations
+- a content-free **Copy last dictation** action and an explicitly opened submenu
+  with bounded text previews for up to nine earlier in-memory dictations
 - quit
 
 `RecordingOverlay` is a borderless, click-through panel used for recording and
@@ -171,8 +171,9 @@ inside the installed app bundle.
 
 Transcription and correction application are local. Corrections contain only
 the phrases the user explicitly submits. The newest ten transcripts live only
-in process memory; their menu labels expose language, time, and character count
-but not text. Explicit copy actions place text on the shared system clipboard,
+in process memory. The top-level menu does not expose transcript text; opening
+the history submenu reveals bounded, single-line previews so entries can be
+recognized. Explicit copy actions place text on the shared system clipboard,
 where other applications or clipboard managers may retain it. Completion logs
 contain duration and character count, live inside a `0700` user directory, and
 are `0600` files.
