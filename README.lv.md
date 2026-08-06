@@ -38,7 +38,7 @@ labojumu.
 |---|---|---|
 | Vairākas valodas | Lietotājs vajadzības gadījumā pārslēdz valodu | Automātiski izvēlas no uzraugāmajām valodām |
 | Īsas turpinājuma frāzes | Nav Balss sesijas izvēles principa | Iepriekšējo valodu izmanto kā vieglu priekšroku līdzīgā situācijā |
-| Vārdi un termini | Izlabo pašreizējo tekstu vai lieto sistēmas teksta rīkus | Saglabā pārskatāmu labojumu un atpazīšanas norādi konkrētai valodai |
+| Vārdi un termini | Izlabo pašreizējo tekstu vai lieto sistēmas teksta rīkus | Saglabā pārskatāmu labojumu konkrētai valodai |
 | Apstrāde | Apple norāda, ka tā var būt atkarīga no valodas un lietojuma | Pēc modeļa lejupielādes runa tiek atpazīta pašā Mac datorā |
 | Iestatījumi | Tos pārvalda macOS | Vienkārši lokāli JSON faili, kurus vari apskatīt un dublēt |
 
@@ -56,7 +56,6 @@ Aktuālo iebūvētās Diktēšanas darbību apraksta
 - Ja izvēlēta vairāk nekā viena valoda, nosaka valodu katrai frāzei
 - Iepriekšējai valodai dod priekšroku tikai tad, ja rezultāti ir līdzīgi
 - Iemācās tikai tavus saglabātos, valodai piesaistītos labojumus
-- Pareizo vārdu nodod Whisper arī kā nākamo atpazīšanas norādi
 - Diktēšanai ļauj ierakstīt vēlamo fizisko tastatūras taustiņu
 - WhisperKit un Core ML darbojas lokāli; nav vajadzīgs konts vai mākoņa vēsture
 - Pēc noklusējuma žurnālos nesaglabā atpazīto tekstu
@@ -153,10 +152,15 @@ iemācās tikai labojumu, kuru saglabā pats:
 4. Laukā **Misheard** atstāj regulāri kļūdaini atpazīto vārdu vai frāzi.
 5. Ieraksti pareizo formu un izvēlies **Learn**.
 
-Turpmāk aizvietošana notiek pēc atpazīšanas, un pareizais vārds tiek dots
-Whisper arī kā atpazīšanas norāde. Labojumi glabājas
+Turpmāk aizvietošana pēc atpazīšanas notiek determinēti. Labojumi glabājas
 `~/.config/balss/corrections.json`; ar **Open corrections file…** tos vari
 apskatīt vai dublēt.
+
+Dekodētāja vārdu krājuma norādes pašlaik ir atspējotas. WhisperKit 0.18
+versijā, kuru Balss šobrīd izmanto, jebkura norāde var atgriezt tukšu
+atšifrējumu. Esošie vārdu krājuma ieraksti JSON failā tiek saglabāti nākotnes
+risinājumam, taču Balss tos nenodod modelim, kamēr risinājums nav pārbaudīts ar
+īstu modeli.
 
 Tas apzināti ir mazāks un privātāks risinājums nekā pakalpojumi, kuri
 pielāgojas no mākoņa vēstures vai ekrāna konteksta. Tas palīdz atkārtotiem

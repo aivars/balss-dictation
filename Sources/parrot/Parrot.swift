@@ -201,13 +201,6 @@ struct Run: ParsableCommand {
                 },
                 onCorrection: { draft in
                     try await correctionStore.learn(draft)
-                    let hints = await correctionStore.vocabularyHintsByLanguage()
-                    await transcriber.updateVocabularyHints(hints)
-                },
-                onVocabulary: { draft in
-                    try await correctionStore.addVocabulary(draft)
-                    let hints = await correctionStore.vocabularyHintsByLanguage()
-                    await transcriber.updateVocabularyHints(hints)
                 },
                 onDictationHotkeyChanged: { hotkey in
                     try hotkeyStore.save(HotkeyPreferences(dictationHotkey: hotkey))
@@ -225,8 +218,6 @@ struct Run: ParsableCommand {
         var warmupError: Error?
         Task.detached {
             do {
-                let hints = await correctionStore.vocabularyHintsByLanguage()
-                await transcriber.updateVocabularyHints(hints)
                 try await transcriber.warmUp()
             } catch {
                 warmupError = error

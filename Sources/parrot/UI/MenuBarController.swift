@@ -17,7 +17,6 @@ final class MenuBarController {
     private let correctionsFileURL: URL
     private let onLanguagesChanged: ([String]) -> Void
     private let onCorrection: (CorrectionDraft) async throws -> Void
-    private let onVocabulary: (VocabularyDraft) async throws -> Void
     private let onDictationHotkeyChanged: (DictationHotkey) throws -> Void
     private var monitoredCodes: Set<String>
     private var dictationHotkey: DictationHotkey
@@ -35,7 +34,6 @@ final class MenuBarController {
         correctionsFileURL: URL,
         onLanguagesChanged: @escaping ([String]) -> Void,
         onCorrection: @escaping (CorrectionDraft) async throws -> Void,
-        onVocabulary: @escaping (VocabularyDraft) async throws -> Void,
         onDictationHotkeyChanged: @escaping (DictationHotkey) throws -> Void
     ) {
         self.modelID = modelID
@@ -44,7 +42,6 @@ final class MenuBarController {
         self.correctionsFileURL = correctionsFileURL
         self.onLanguagesChanged = onLanguagesChanged
         self.onCorrection = onCorrection
-        self.onVocabulary = onVocabulary
         self.onDictationHotkeyChanged = onDictationHotkeyChanged
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
@@ -131,14 +128,6 @@ final class MenuBarController {
         hotkeyMenu.addItem(recordHotkey)
 
         menu.addItem(.separator())
-
-        let addVocabulary = NSMenuItem(
-            title: "Add vocabulary…",
-            action: #selector(addVocabularyClicked),
-            keyEquivalent: ""
-        )
-        addVocabulary.target = self
-        menu.addItem(addVocabulary)
 
         correctLastItem.target = self
         correctLastItem.isEnabled = false
@@ -274,65 +263,6 @@ final class MenuBarController {
             } catch {
                 let errorAlert = NSAlert(error: error)
                 errorAlert.runModal()
-            }
-        }
-    }
-
-    @objc private func addVocabularyClicked() {
-        let termField = NSTextField(string: "")
-        termField.placeholderString = "Name, acronym, or phrase"
-        termField.widthAnchor.constraint(equalToConstant: 320).isActive = true
-
-        let languagePopup = NSPopUpButton()
-        languagePopup.addItem(withTitle: "All monitored languages")
-        for code in monitoredCodes.sorted() {
-            let name = LanguageCatalog.language(for: code)?.displayName ?? code.uppercased()
-            languagePopup.addItem(withTitle: "\(name) (\(code))")
-            languagePopup.lastItem?.representedObject = code
-        }
-        if let lastCode = lastTranscript?.languageCode,
-           let item = languagePopup.itemArray.first(where: {
-               $0.representedObject as? String == lastCode
-           })
-        {
-            languagePopup.select(item)
-        } else if monitoredCodes.count == 1 {
-            languagePopup.selectItem(at: 1)
-        }
-
-        let grid = NSGridView(views: [
-            [NSTextField(labelWithString: "Term:"), termField],
-            [NSTextField(labelWithString: "Language:"), languagePopup],
-        ])
-        grid.rowSpacing = 8
-        grid.columnSpacing = 10
-        grid.column(at: 0).xPlacement = .trailing
-
-        let alert = NSAlert()
-        alert.messageText = "Add to Balss vocabulary"
-        alert.informativeText = """
-        Balss will use this as a recognition hint. It will not blindly replace \
-        similar ordinary words after transcription.
-        """
-        alert.accessoryView = grid
-        alert.addButton(withTitle: "Learn")
-        alert.addButton(withTitle: "Cancel")
-        alert.window.initialFirstResponder = termField
-
-        NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-
-        let draft = VocabularyDraft(
-            term: termField.stringValue,
-            languageCode: languagePopup.selectedItem?.representedObject as? String
-        )
-        let save = onVocabulary
-        Task { [weak self] in
-            do {
-                try await save(draft)
-                self?.showTemporaryState("✓ vocabulary learned")
-            } catch {
-                NSAlert(error: error).runModal()
             }
         }
     }

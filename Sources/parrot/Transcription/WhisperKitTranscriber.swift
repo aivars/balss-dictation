@@ -7,7 +7,6 @@ actor WhisperKitTranscriber: Transcriber {
     private var pipeline: WhisperKit?
     private var monitoredLanguages: [String]
     private var lastUsedLanguage: String?
-    private var vocabularyHintsByLanguage: [String: [String]] = [:]
 
     init(
         model: TranscriptionModel,
@@ -155,20 +154,12 @@ actor WhisperKitTranscriber: Transcriber {
         }
     }
 
-    func updateVocabularyHints(_ hintsByLanguage: [String: [String]]) {
-        vocabularyHintsByLanguage = hintsByLanguage
-    }
-
     func transcribe(_ audio: [Float]) async throws -> Transcript {
         if pipeline == nil { try await warmUp() }
         guard let pipeline else { throw TranscriberError.notLoaded }
 
         let monitored = monitoredLanguages
         let previous = lastUsedLanguage.flatMap { monitored.contains($0) ? $0 : nil }
-        // Snapshot once per utterance. A correction learned while a
-        // multilingual refinement is in flight belongs to the next
-        // utterance, not only to its second pass.
-        let hintsByLanguage = vocabularyHintsByLanguage
 
         let chosen: PassResult
         let decision: String
@@ -178,13 +169,7 @@ actor WhisperKitTranscriber: Transcriber {
                 audio,
                 pipeline: pipeline,
                 language: language,
-                detectLanguage: false,
-                promptTokens: Self.promptTokens(
-                    from: hintsByLanguage,
-                    monitored: monitored,
-                    passLanguage: language,
-                    tokenizer: pipeline.tokenizer
-                )
+                detectLanguage: false
             )
             decision = "fixed"
         } else {
@@ -192,13 +177,7 @@ actor WhisperKitTranscriber: Transcriber {
                 audio,
                 pipeline: pipeline,
                 language: nil,
-                detectLanguage: true,
-                promptTokens: Self.promptTokens(
-                    from: hintsByLanguage,
-                    monitored: monitored,
-                    passLanguage: nil,
-                    tokenizer: pipeline.tokenizer
-                )
+                detectLanguage: true
             )
 
             (chosen, decision) = await refine(
@@ -206,8 +185,7 @@ actor WhisperKitTranscriber: Transcriber {
                 pipeline: pipeline,
                 automatic: automatic,
                 monitored: monitored,
-                previous: previous,
-                hintsByLanguage: hintsByLanguage
+                previous: previous
             )
         }
 
@@ -227,13 +205,11 @@ actor WhisperKitTranscriber: Transcriber {
         _ audio: [Float],
         pipeline: WhisperKit,
         language: String?,
-        detectLanguage: Bool,
-        promptTokens: [Int]?
+        detectLanguage: Bool
     ) async throws -> PassResult {
         let options = DecodingOptions(
             language: language,
-            detectLanguage: detectLanguage,
-            promptTokens: promptTokens
+            detectLanguage: detectLanguage
         )
         let results = try await pipeline.transcribe(
             audioArray: audio,
@@ -256,8 +232,7 @@ actor WhisperKitTranscriber: Transcriber {
         pipeline: WhisperKit,
         automatic: PassResult,
         monitored: [String],
-        previous: String?,
-        hintsByLanguage: [String: [String]]
+        previous: String?
     ) async -> (PassResult, String) {
         do {
             if !monitored.contains(automatic.language ?? "") {
@@ -272,13 +247,7 @@ actor WhisperKitTranscriber: Transcriber {
                     audio,
                     pipeline: pipeline,
                     language: monitoredLanguage,
-                    detectLanguage: false,
-                    promptTokens: Self.promptTokens(
-                        from: hintsByLanguage,
-                        monitored: monitored,
-                        passLanguage: monitoredLanguage,
-                        tokenizer: pipeline.tokenizer
-                    )
+                    detectLanguage: false
                 )
                 return refinedResult(
                     automatic,
@@ -301,13 +270,7 @@ actor WhisperKitTranscriber: Transcriber {
                 audio,
                 pipeline: pipeline,
                 language: alternativeLanguage,
-                detectLanguage: false,
-                promptTokens: Self.promptTokens(
-                    from: hintsByLanguage,
-                    monitored: monitored,
-                    passLanguage: alternativeLanguage,
-                    tokenizer: pipeline.tokenizer
-                )
+                detectLanguage: false
             )
             let chosenLanguage = LanguagePolicy.chooseLanguage(
                 detected: automatic.language,
@@ -387,81 +350,6 @@ actor WhisperKitTranscriber: Transcriber {
             totalWeight += weight
         }
         return totalWeight > 0 ? weightedScore / totalWeight : -.infinity
-    }
-
-    static let maximumVocabularyHintCount = 64
-    static let maximumPromptTokenCount = 111
-
-    /// Returns hints in priority order. An automatic pass sees all monitored
-    /// languages because it does not know the answer yet; a pinned pass sees
-    /// only global hints plus that language, so Latvian vocabulary cannot
-    /// consume an English pass's prompt budget (and vice versa).
-    static func activeVocabularyHints(
-        _ hintsByLanguage: [String: [String]],
-        monitored: [String],
-        passLanguage: String?
-    ) -> [String] {
-        let languageKeys = passLanguage.map { [$0] } ?? monitored
-        let keys = [CorrectionStore.globalLanguageKey] + languageKeys
-        var seen = Set<String>()
-        var hints: [String] = []
-
-        for key in keys {
-            for hint in hintsByLanguage[key] ?? [] {
-                let hint = hint.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !hint.isEmpty else { continue }
-                let normalized = hint.lowercased()
-                guard seen.insert(normalized).inserted else { continue }
-                hints.append(hint)
-                if hints.count == maximumVocabularyHintCount { return hints }
-            }
-        }
-        return hints
-    }
-
-    private static func promptTokens(
-        from hintsByLanguage: [String: [String]],
-        monitored: [String],
-        passLanguage: String?,
-        tokenizer: WhisperTokenizer?
-    ) -> [Int]? {
-        guard let tokenizer else { return nil }
-        let hints = activeVocabularyHints(
-            hintsByLanguage,
-            monitored: monitored,
-            passLanguage: passLanguage
-        )
-        return boundedPromptTokens(for: hints) {
-            tokenizer.encode(text: $0)
-        }
-    }
-
-    /// Builds the exact prompt repeatedly only when it overflows, dropping
-    /// lowest-priority terms from the end. WhisperKit otherwise keeps the
-    /// *suffix* of an oversized prompt, which would discard the newest global
-    /// corrections placed first. A single oversized top-priority term keeps
-    /// its first tokens rather than silently disappearing altogether.
-    static func boundedPromptTokens(
-        for vocabularyHints: [String],
-        maximumTokenCount: Int = maximumPromptTokenCount,
-        encode: (String) -> [Int]
-    ) -> [Int]? {
-        guard !vocabularyHints.isEmpty, maximumTokenCount > 0 else { return nil }
-
-        var retainedCount = vocabularyHints.count
-        while retainedCount > 0 {
-            let prompt = vocabularyHints.prefix(retainedCount)
-                .joined(separator: ", ") + "."
-            let tokens = encode(prompt)
-            if tokens.count <= maximumTokenCount {
-                return tokens
-            }
-            if retainedCount == 1 {
-                return Array(tokens.prefix(maximumTokenCount))
-            }
-            retainedCount -= 1
-        }
-        return nil
     }
 
     /// Strip Whisper's non-speech bracket tokens ([BLANK_AUDIO], [MUSIC],

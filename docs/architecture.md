@@ -12,7 +12,7 @@ personalization:
 1. Language continuity: the last successful language receives a modest prior
    on the next dictation.
 2. Explicit corrections: user-approved phrase replacements are persisted and
-   their desired spellings are supplied to Whisper as decoding hints.
+   applied deterministically after transcription.
 
 Balss does not observe subsequent keyboard edits, retain audio, keep transcript
 history, or train a personalized acoustic model by default. The explicit
@@ -45,8 +45,7 @@ Sources/parrot/
 
 1. `Run` checks permissions and loads language and hotkey preferences.
 2. `CorrectionStore` loads local correction pairs.
-3. `WhisperKitTranscriber` receives the correction vocabulary as prompt hints
-   and warms the selected model.
+3. `WhisperKitTranscriber` warms the selected model.
 4. `HotkeyMonitor` emits press and release edges for the configured physical
    dictation key and reserves recorded non-modifier keys from other apps.
 5. `AudioCapture` records 16 kHz mono floating-point samples while held.
@@ -91,24 +90,17 @@ language + misheard phrase -> desired phrase
 
 At inference time:
 
-- An automatic pass receives global hints plus desired phrases for every
-  monitored language. A pinned pass receives global hints plus only that
-  language's phrases.
-- Global hints come first and corrections within each language are newest
-  first. The combined list is capped at 64 entries and trimmed from the
-  lowest-priority end to WhisperKit's 111-token decoder-prompt limit before it
-  is passed through `DecodingOptions.promptTokens`.
 - Saved replacements are applied case-insensitively at phrase boundaries after
   transcription.
 - Longer matches win, and placeholders prevent one replacement from cascading
   into another.
 - Saving the same language and misheard phrase updates the existing correction.
 
-The prompt-hint layer can improve Whisper's choice of uncommon names. The
-post-transcription replacement supplies deterministic behavior when recognition
-still returns the known wrong phrase. A non-empty prompt disables WhisperKit's
-prefill cache and can therefore add transcription latency; an empty correction
-store passes `nil` and keeps baseline decoding.
+Vocabulary records from earlier versions remain readable and are preserved on
+write, but are not currently sent to the decoder. A real-model regression test
+showed that non-empty `promptTokens` can make the pinned WhisperKit 0.18 decoder
+return an empty transcript. The menu therefore exposes only deterministic
+corrections until a replacement dependency path passes the same benchmark.
 
 ## Persistence
 
@@ -187,7 +179,7 @@ The automated tests cover:
 - last-language selection and monitored fallbacks
 - correction validation, persistence, language scoping, boundaries, and update
   behavior
-- decoder-hint language scoping, priority preservation, and token bounds
+- compatibility with correction files that contain preserved vocabulary records
 - transcript redaction plus private log and debug-audio permissions
 - transcript sanitization
 - hotkey migration, physical-key persistence, modifier edges, and key reservation

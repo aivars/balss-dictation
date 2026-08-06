@@ -37,7 +37,7 @@ per-language correction for a name or phrase that is repeatedly misheard.
 |---|---|---|
 | Multiple languages | Select and switch languages as needed | Automatically chooses within your monitored set |
 | Short follow-up sentences | No Balss-style session policy | Uses the last successful language as a gentle tie-breaker |
-| Recurring names and terms | Correct the current text or use system text tools | Save a transparent per-language correction and decoder hint |
+| Recurring names and terms | Correct the current text or use system text tools | Save a transparent per-language correction |
 | Processing | Apple says this can depend on the language and use case | Speech transcription stays on the Mac after model download |
 | Configuration | Managed by macOS | Plain local JSON files you can inspect and back up |
 
@@ -55,7 +55,6 @@ for the current built-in behavior.
 - Detects the spoken language per utterance when more than one is monitored
 - Favors the last-used language only when competing results are close
 - Learns corrections you explicitly save, scoped by language
-- Feeds corrected vocabulary back to Whisper as recognition hints
 - Lets you record the physical key you want to use for dictation
 - Runs WhisperKit and Core ML locally; no account or cloud transcript history
 - Stores operational logs without transcript text by default
@@ -144,11 +143,7 @@ Preferences are stored at `~/.config/balss/languages.json`.
 ## Personal corrections
 
 Balss does not continuously record you or retrain an acoustic model. It learns
-only vocabulary and corrections you explicitly save.
-
-For names, acronyms, product terms, and ambiguous words such as `app`, open the
-menu-bar waveform and choose **Add vocabulary…**. This biases future recognition
-without blindly replacing a valid word such as `up` after transcription.
+only corrections you explicitly save.
 
 For a recurring transcription error:
 
@@ -158,10 +153,14 @@ For a recurring transcription error:
 4. Shorten **Misheard** to the recurring wrong word or phrase.
 5. Enter the desired spelling and choose **Learn**.
 
-The replacement is applied reliably after transcription and supplied to
-Whisper as a future recognition hint. Corrections live in
-`~/.config/balss/corrections.json`; **Open corrections file…** lets you inspect
-or back them up.
+The replacement is applied deterministically after transcription. Corrections
+live in `~/.config/balss/corrections.json`; **Open corrections file…** lets you
+inspect or back them up.
+
+Decoder vocabulary hints are temporarily disabled. The prompt path in the
+currently pinned WhisperKit 0.18 dependency can return an empty transcript when
+any hint is present. Existing vocabulary records remain in the JSON file for a
+future, benchmarked implementation, but Balss does not send them to the model.
 
 This is intentionally smaller and more private than services that personalize
 from cloud history or screen context. It helps with recurring vocabulary; it

@@ -142,7 +142,7 @@ func rejectsEmptyCorrection() async throws {
 }
 
 @Test
-func vocabularyBiasesRecognitionWithoutReplacingOrdinaryWords() async throws {
+func legacyVocabularyRecordsRemainReadableWithoutReplacingOrdinaryWords() async throws {
     let directory = temporaryCorrectionDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
     let fileURL = directory.appendingPathComponent("corrections.json")
