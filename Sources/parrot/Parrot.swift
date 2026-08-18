@@ -8,7 +8,14 @@ struct Balss: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "balss",
         abstract: "Private multilingual dictation for macOS. Hold your dictation key, speak, release.",
-        subcommands: [Run.self, Setup.self, Doctor.self, Models.self, Install.self],
+        subcommands: [
+            Run.self,
+            Setup.self,
+            Doctor.self,
+            Models.self,
+            Benchmark.self,
+            Install.self,
+        ],
         defaultSubcommand: Run.self
     )
 }

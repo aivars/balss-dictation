@@ -26,6 +26,15 @@ enum ModelRegistry {
             recommended: true
         ),
         TranscriptionModel(
+            id: "whisper-large-v3-626mb",
+            displayName: "Whisper Large v3 Turbo (Argmax 626 MB)",
+            engine: .whisperKit,
+            whisperKitID: "openai_whisper-large-v3-v20240930_626MB",
+            sizeMB: 627,
+            languages: ["multi"],
+            recommended: false
+        ),
+        TranscriptionModel(
             id: "whisper-small.en",
             displayName: "Whisper Small (English)",
             engine: .whisperKit,

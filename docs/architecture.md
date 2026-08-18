@@ -17,8 +17,8 @@ personalization:
 Balss does not observe subsequent keyboard edits, retain audio, persist
 transcript history, or train a personalized acoustic model by default. It keeps
 only the ten newest transcripts in process memory for recovery. The explicit
-`--echo-transcripts` and `--dump-wav` diagnostics are the only disk/log
-retention paths.
+`--echo-transcripts`, `--dump-wav`, and separate `balss benchmark` workflow are
+the only disk/log retention paths.
 
 ## Package shape
 
@@ -33,6 +33,7 @@ Feature folders remain inside one executable target:
 ```text
 Sources/parrot/
   Audio/              microphone capture and WAV debugging
+  Benchmark/          private manifests, WER/CER scoring, and model reports
   Input/              configurable global hotkey and text injection
   Languages/          catalog, preferences, and selection policy
   Models/             transcription model registry
@@ -134,6 +135,10 @@ WhisperKit model downloads use:
 Application Support is outside the `~/Documents` privacy boundary that prevents
 a LaunchAgent from reading WhisperKit's default cache location.
 
+The opt-in benchmark command reads a user-created manifest and audio dataset.
+Its default output lives in the git-ignored `.balss-benchmark/` directory with
+private permissions. Reports contain reference and recognized transcript text.
+
 ## UI and process model
 
 `scripts/build-app.sh` wraps the executable in an `LSUIElement` app bundle with
@@ -169,7 +174,8 @@ inside the installed app bundle.
 
 ## Privacy boundary
 
-Transcription and correction application are local. Corrections contain only
+Normal dictation, benchmarking, and correction application are local.
+Corrections contain only
 the phrases the user explicitly submits. The newest ten transcripts live only
 in process memory. The top-level menu does not expose transcript text; opening
 the history submenu reveals bounded, single-line previews so entries can be
@@ -188,8 +194,10 @@ Balss does not, by default:
 
 Those exclusions keep learning understandable and reversible, at the cost of
 less adaptation than a cloud dictation service. `--echo-transcripts` and
-`--dump-wav` opt into the two retention paths explicitly; the LaunchAgent uses
-neither. `balss doctor` reports legacy `/tmp` artifacts without deleting them.
+`--dump-wav` opt into daemon retention paths explicitly; the LaunchAgent uses
+neither. `balss benchmark` is a separate explicit workflow whose reports retain
+reference and recognized text for comparison. `balss doctor` reports legacy
+`/tmp` artifacts without deleting them.
 
 ## Verification
 
@@ -204,6 +212,8 @@ The automated tests cover:
 - transcript sanitization
 - hotkey migration, physical-key persistence, modifier edges, and key reservation
 - bounded newest-first dictation history, metadata, clearing, and empty-result handling
+- Unicode-aware benchmark WER/CER, manifest validation, aggregate weighting,
+  report permissions, and optional model registration
 
 Microphone routing, macOS permissions, model download, real speech quality, and
 text injection require manual validation on Apple Silicon hardware.

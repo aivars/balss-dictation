@@ -200,6 +200,8 @@ does not claim to be personalized voice-model training.
 - `--echo-transcripts` explicitly prints sensitive text to stderr.
 - `--dump-wav` explicitly keeps only the latest capture at
   `~/Library/Caches/Balss/balss-last.wav`.
+- `balss benchmark` is a separate opt-in development workflow; its private
+  reports intentionally retain reference and recognized transcript text.
 
 On first Balss launch, existing language and correction JSON files from the old
 Parrot paths are copied to Balss paths; the originals remain as a reversible
@@ -211,6 +213,8 @@ being copied or downloaded again.
 ```sh
 balss models list
 balss models download whisper-large-v3-turbo
+balss models download whisper-large-v3-626mb
+balss benchmark .balss-benchmark/manifest.json --model whisper-large-v3-turbo
 balss doctor
 balss --no-overlay
 
@@ -222,7 +226,9 @@ scripts/generate-icons.sh            # rebuild packaging/Balss.icns
 
 The app target still uses the internal Swift module name `parrot` to keep the
 fork's code and tests easy to compare with upstream. See
-[the architecture notes](docs/architecture.md) for implementation details.
+[the architecture notes](docs/architecture.md) for implementation details and
+[the benchmark guide](docs/benchmarking.md) for private English/Latvian model
+comparisons.
 
 ## Roadmap
 

@@ -199,6 +199,8 @@ vārdiem un terminiem, bet nav personiska balss modeļa trenēšana.
 - `--echo-transcripts` apzināti izvada sensitīvo tekstu stderr.
 - `--dump-wav` apzināti saglabā tikai pēdējo ierakstu failā
   `~/Library/Caches/Balss/balss-last.wav`.
+- `balss benchmark` ir atsevišķa, apzināti ieslēdzama izstrādes darbplūsma; tās
+  privātajos pārskatos tiek saglabāts etalona un atpazītais teksts.
 
 Pirmajā Balss startā agrākie Parrot valodu un labojumu JSON faili tiek kopēti
 uz jaunajām Balss vietām; oriģināli paliek kā atgriezeniska rezerves kopija.
@@ -210,6 +212,8 @@ kopēts vai lejupielādēts vēlreiz.
 ```sh
 balss models list
 balss models download whisper-large-v3-turbo
+balss models download whisper-large-v3-626mb
+balss benchmark .balss-benchmark/manifest.json --model whisper-large-v3-turbo
 balss doctor
 balss --no-overlay
 
@@ -221,7 +225,8 @@ scripts/generate-icons.sh            # pārbūvē packaging/Balss.icns
 
 Iekšējais Swift moduļa nosaukums joprojām ir `parrot`, lai dakšas kodu un testus
 būtu viegli salīdzināt ar sākotnējo projektu. Plašāk skati
-[arhitektūras piezīmēs](docs/architecture.md).
+[arhitektūras piezīmēs](docs/architecture.md), bet privāta angļu/latviešu modeļu
+salīdzināšana aprakstīta [mērījumu ceļvedī](docs/benchmarking.md).
 
 ## Turpmākie soļi
 

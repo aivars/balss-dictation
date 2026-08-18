@@ -6,5 +6,8 @@
 dist/
 packaging/*.iconset/
 
+# Personal benchmark manifests, audio, references, and generated reports.
+.balss-benchmark/
+
 # kdb auto-rendered task index (regenerate with `kdb render`)
 .tasks/
