@@ -6,21 +6,60 @@ import Foundation
 /// every text field on macOS; some Electron apps and secure password fields
 /// can drop characters (platform constraint).
 enum TextInjector {
+    /// Approximate Unicode payload limit of a synthesized keyboard event.
+    static let chunkLimit = 20
+
+    /// Give the receiving app one run-loop turn between events. Without a
+    /// pause, long text can arrive with chunks reordered in busy applications.
+    static let pacing: TimeInterval = 0.003
+
     /// Inject the given text at the current cursor location.
-    /// Splits long strings into chunks because the underlying API has a
-    /// per-event character limit (~20 chars).
     static func inject(_ text: String) {
         guard !text.isEmpty else { return }
 
-        let utf16 = Array(text.utf16)
-        let chunkSize = 20
-        var index = 0
+        deliver(
+            text,
+            post: { chunk in
+                var chunk = chunk
+                postChunk(&chunk)
+            },
+            pause: { Thread.sleep(forTimeInterval: pacing) }
+        )
+    }
 
-        while index < utf16.count {
-            let end = min(index + chunkSize, utf16.count)
-            var chunk = Array(utf16[index..<end])
-            postChunk(&chunk)
-            index = end
+    /// Splits at extended-grapheme boundaries so emoji and accented letters
+    /// never become two invalid partial keyboard events.
+    static func chunks(_ text: String) -> [[UniChar]] {
+        var result: [[UniChar]] = []
+        var current: [UniChar] = []
+
+        for character in text {
+            let units = Array(String(character).utf16)
+            if !current.isEmpty, current.count + units.count > chunkLimit {
+                result.append(current)
+                current = []
+            }
+            current.append(contentsOf: units)
+        }
+        if !current.isEmpty {
+            result.append(current)
+        }
+        return result
+    }
+
+    /// Separates sequencing from CGEvent posting so ordering and pacing remain
+    /// deterministic and testable without typing into the active application.
+    static func deliver(
+        _ text: String,
+        post: ([UniChar]) -> Void,
+        pause: () -> Void
+    ) {
+        let chunks = chunks(text)
+        for (index, chunk) in chunks.enumerated() {
+            post(chunk)
+            if index < chunks.count - 1 {
+                pause()
+            }
         }
     }
 

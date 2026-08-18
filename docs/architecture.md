@@ -51,15 +51,18 @@ Sources/parrot/
 4. `HotkeyMonitor` emits press and release edges for the configured physical
    dictation key and reserves recorded non-modifier keys from other apps. A
    `FocusedTextTarget` snapshots the frontmost application and focused
-   accessibility element on the press edge.
+   accessibility element on the press edge. If macOS disables the event tap
+   for Secure Input or a timeout, the monitor re-enables it and safely closes
+   any in-flight hold through a release edge.
 5. `AudioCapture` records 16 kHz mono floating-point samples while held.
 6. On release, the transcriber chooses a language and returns a `Transcript`
-   containing text plus its language code.
+   containing text plus its language code. WhisperKit uses VAD chunking when
+   audio exceeds one model window, while short dictations keep the same path.
 7. `CorrectionStore` applies corrections for that language.
 8. `DictationHistory` records the result in its ten-entry in-memory buffer.
 9. If the original text target still owns focus, `TextInjector` inserts the
-   result. Otherwise Balss leaves the new focus untouched and exposes copy
-   actions in the menu.
+   result in paced chunks split on complete grapheme boundaries. Otherwise
+   Balss leaves the new focus untouched and exposes copy actions in the menu.
 10. The language and correction state are persisted for future dictations;
    completion logs retain timing and character count, not transcript text.
 
@@ -203,6 +206,9 @@ The automated tests cover:
 - transcript redaction plus private log and debug-audio permissions
 - transcript sanitization
 - hotkey migration, physical-key persistence, modifier edges, and key reservation
+- event-tap recovery with safe completion of an active hotkey hold
+- VAD selection for long-audio decoding
+- paced text delivery and lossless extended-grapheme chunking
 - bounded newest-first dictation history, metadata, clearing, and empty-result handling
 
 Microphone routing, macOS permissions, model download, real speech quality, and

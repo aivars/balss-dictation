@@ -45,3 +45,15 @@ func dominantLanguageTieUsesTheEarliestWindow() {
         ) == "lv"
     )
 }
+
+@Test
+func transcriptionUsesVADForLongAudioWindows() {
+    let options = WhisperKitTranscriber.decodingOptions(
+        language: "lv",
+        detectLanguage: false
+    )
+
+    #expect(options.language == "lv")
+    #expect(options.detectLanguage == false)
+    #expect(options.chunkingStrategy?.rawValue == "vad")
+}

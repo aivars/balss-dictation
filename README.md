@@ -54,8 +54,11 @@ for the current built-in behavior.
 - Monitors any selection from Whisper's 99 supported language codes
 - Detects the spoken language per utterance when more than one is monitored
 - Favors the last-used language only when competing results are close
+- Uses voice-activity chunking so long dictations do not silently lose windows
 - Learns corrections you explicitly save, scoped by language
 - Lets you record the physical key you want to use for dictation
+- Recovers the dictation key after macOS Secure Input temporarily disables it
+- Delivers long Unicode text in paced, character-safe chunks
 - Keeps the last ten dictations in memory for focus-safe recovery and copying
 - Runs WhisperKit and Core ML locally; no account or cloud transcript history
 - Stores operational logs without transcript text by default
@@ -243,7 +246,8 @@ with [Karniej/ara-parrot](https://github.com/Karniej/ara-parrot). Both are
 credited because healthy open source work should make the direction of shared
 ideas visible.
 
-The warm-cache startup path and disabled duplicate Core ML prewarm pass were
+The warm-cache startup path, disabled duplicate Core ML prewarm pass, long-audio
+VAD strategy, hotkey-tap recovery, and paced character-safe insertion were
 adapted from Ara's measured work. Balss retains its distinct focus on monitored
 language switching, last-language context, explicit local corrections, and
 bilingual documentation.

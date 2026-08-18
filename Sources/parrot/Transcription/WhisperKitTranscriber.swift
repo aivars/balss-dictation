@@ -207,7 +207,7 @@ actor WhisperKitTranscriber: Transcriber {
         language: String?,
         detectLanguage: Bool
     ) async throws -> PassResult {
-        let options = DecodingOptions(
+        let options = Self.decodingOptions(
             language: language,
             detectLanguage: detectLanguage
         )
@@ -221,6 +221,20 @@ actor WhisperKitTranscriber: Transcriber {
             text: raw,
             language: resolvedLanguage,
             confidence: Self.confidenceScore(results)
+        )
+    }
+
+    /// WhisperKit only consults the chunking strategy when audio exceeds one
+    /// model window (about 30 seconds). VAD keeps every long-audio window tied
+    /// to speech rather than letting a failed sliding window silently vanish.
+    static func decodingOptions(
+        language: String?,
+        detectLanguage: Bool
+    ) -> DecodingOptions {
+        DecodingOptions(
+            language: language,
+            detectLanguage: detectLanguage,
+            chunkingStrategy: .vad
         )
     }
 

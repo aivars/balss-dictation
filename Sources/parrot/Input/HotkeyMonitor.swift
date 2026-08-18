@@ -7,7 +7,7 @@ import Foundation
 /// Requires Accessibility permission. If the tap fails to register, callers
 /// will see an error from `start()`.
 final class HotkeyMonitor {
-    enum Event { case pressed, released }
+    enum Event: Equatable { case pressed, released }
     enum HotkeyError: Error { case tapCreateFailed }
 
     private var hotkey: DictationHotkey
@@ -16,6 +16,7 @@ final class HotkeyMonitor {
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var isPressed = false
+    private var ignoresEventsUntilRelease = false
 
     init(hotkey: DictationHotkey = .default, debug: Bool = false) {
         self.hotkey = hotkey
@@ -27,6 +28,7 @@ final class HotkeyMonitor {
             isPressed = false
             onEvent?(.released)
         }
+        ignoresEventsUntilRelease = false
         self.hotkey = hotkey
     }
 
@@ -83,7 +85,8 @@ final class HotkeyMonitor {
         onEvent = nil
     }
 
-    func handle(type: CGEventType, event: CGEvent) {
+    @discardableResult
+    func handle(type: CGEventType, event: CGEvent) -> Event? {
         if debug {
             let flags = event.flags
             let keycode = event.getIntegerValueField(.keyboardEventKeycode)
@@ -93,10 +96,18 @@ final class HotkeyMonitor {
                         .utf8
                 ))
         }
-        guard let pressed = pressedState(type: type, event: event) else { return }
-        guard pressed != isPressed else { return }
+        guard let pressed = pressedState(type: type, event: event) else { return nil }
+        if ignoresEventsUntilRelease {
+            if !pressed {
+                ignoresEventsUntilRelease = false
+            }
+            return nil
+        }
+        guard pressed != isPressed else { return nil }
         isPressed = pressed
-        onEvent?(pressed ? .pressed : .released)
+        let result: Event = pressed ? .pressed : .released
+        onEvent?(result)
+        return result
     }
 
     func pressedState(type: CGEventType, event: CGEvent) -> Bool? {
@@ -126,6 +137,28 @@ final class HotkeyMonitor {
     func shouldConsume(type: CGEventType, event: CGEvent) -> Bool {
         !hotkey.isModifierOnly && pressedState(type: type, event: event) != nil
     }
+
+    /// Recover when Secure Input or a slow callback makes macOS disable the
+    /// event tap. End an in-flight hold through the normal release path so a
+    /// recording cannot remain stuck after the missed events.
+    @discardableResult
+    func handleTapDisabled(_ type: CGEventType) -> Event? {
+        if let tap {
+            CGEvent.tapEnable(tap: tap, enable: true)
+        }
+        let reason = type == .tapDisabledByUserInput ? "secure input" : "timeout"
+        FileHandle.standardError.write(Data(
+            "hotkey tap disabled by macOS (\(reason)); re-enabled\n".utf8
+        ))
+
+        guard isPressed else { return nil }
+        isPressed = false
+        // Ignore key-repeat or modifier events that still report the old key
+        // as held. Resume only after observing its physical release.
+        ignoresEventsUntilRelease = true
+        onEvent?(.released)
+        return .released
+    }
 }
 
 private func hotkeyCallback(
@@ -138,8 +171,11 @@ private func hotkeyCallback(
     let monitor = Unmanaged<HotkeyMonitor>.fromOpaque(userInfo).takeUnretainedValue()
 
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-        // System disabled our tap; we'll need to re-enable. For now just no-op
-        // and let the user restart Balss.
+        // Keep recovery ordered with ordinary hotkey edges, which are also
+        // delivered on the main queue below.
+        DispatchQueue.main.async {
+            monitor.handleTapDisabled(type)
+        }
         return Unmanaged.passUnretained(event)
     }
 

@@ -55,8 +55,11 @@ Aktuālo iebūvētās Diktēšanas darbību apraksta
 - Uzrauga jebkuru valodu izvēli no 99 Whisper atbalstītajiem valodu kodiem
 - Ja izvēlēta vairāk nekā viena valoda, nosaka valodu katrai frāzei
 - Iepriekšējai valodai dod priekšroku tikai tad, ja rezultāti ir līdzīgi
+- Garus diktātus sadala pēc balss aktivitātes, lai klusām nepazustu audio posmi
 - Iemācās tikai tavus saglabātos, valodai piesaistītos labojumus
 - Diktēšanai ļauj ierakstīt vēlamo fizisko tastatūras taustiņu
+- Atjauno diktēšanas taustiņu pēc macOS Secure Input īslaicīgas atslēgšanas
+- Garu Unicode tekstu ievada pakāpeniski, nepārgriežot rakstzīmes
 - Atmiņā saglabā pēdējos desmit diktātus drošai atgūšanai un kopēšanai
 - WhisperKit un Core ML darbojas lokāli; nav vajadzīgs konts vai mākoņa vēsture
 - Pēc noklusējuma žurnālos nesaglabā atpazīto tekstu
@@ -242,10 +245,11 @@ apmaiņā ar [Karniej/ara-parrot](https://github.com/Karniej/ara-parrot). Abi
 projekti ir norādīti, jo labā atvērtā pirmkoda sadarbībā kopīgo ideju izcelsmei
 jābūt redzamai.
 
-No Ara mērījumiem pārņemta ātrāka jau lejupielādēta modeļa palaišana un liekās
-Core ML atkārtotās iesildīšanas izslēgšana. Balss saglabā savu fokusu uz
-uzraugāmo valodu automātisku izvēli, iepriekšējās valodas kontekstu, skaidriem
-lokāliem labojumiem un dokumentāciju divās valodās.
+No Ara mērījumiem pārņemta ātrāka jau lejupielādēta modeļa palaišana, liekās
+Core ML atkārtotās iesildīšanas izslēgšana, garā audio VAD sadalīšana,
+diktēšanas taustiņa atjaunošana un pakāpeniska, rakstzīmēm droša teksta ievade.
+Balss saglabā savu fokusu uz uzraugāmo valodu automātisku izvēli, iepriekšējās
+valodas kontekstu, skaidriem lokāliem labojumiem un dokumentāciju divās valodās.
 
 Plašākā izpētē noderēja arī
 [FernandoGomes83/parrot](https://github.com/FernandoGomes83/parrot) FluidAudio

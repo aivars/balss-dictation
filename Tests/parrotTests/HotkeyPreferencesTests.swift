@@ -148,6 +148,36 @@ func recordedNonModifierKeyIsMonitoredAndReserved() throws {
     #expect(monitor.shouldConsume(type: .keyUp, event: up))
 }
 
+@Test
+func disabledTapEndsAnInFlightHotkeyHold() throws {
+    let monitor = HotkeyMonitor(hotkey: .f18)
+    let down = try #require(CGEvent(
+        keyboardEventSource: nil,
+        virtualKey: 79,
+        keyDown: true
+    ))
+    let up = try #require(CGEvent(
+        keyboardEventSource: nil,
+        virtualKey: 79,
+        keyDown: false
+    ))
+
+    #expect(monitor.handle(type: .keyDown, event: down) == .pressed)
+
+    #expect(monitor.handleTapDisabled(.tapDisabledByTimeout) == .released)
+    #expect(monitor.handleTapDisabled(.tapDisabledByTimeout) == nil)
+    #expect(monitor.handle(type: .keyDown, event: down) == nil)
+    #expect(monitor.handle(type: .keyUp, event: up) == nil)
+    #expect(monitor.handle(type: .keyDown, event: down) == .pressed)
+}
+
+@Test
+func disabledTapWithNoActiveHoldNeedsNoSyntheticRelease() {
+    let monitor = HotkeyMonitor(hotkey: .rightOption)
+
+    #expect(monitor.handleTapDisabled(.tapDisabledByUserInput) == nil)
+}
+
 @MainActor
 @Test
 func recorderCapturesRightShiftPressButNotRelease() throws {
