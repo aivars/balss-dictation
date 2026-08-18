@@ -23,7 +23,7 @@ enum ModelRegistry {
             whisperKitID: "openai_whisper-large-v3-v20240930_turbo",
             sizeMB: 1620,
             languages: ["multi"],
-            recommended: true
+            recommended: false
         ),
         TranscriptionModel(
             id: "whisper-large-v3-626mb",
@@ -32,7 +32,7 @@ enum ModelRegistry {
             whisperKitID: "openai_whisper-large-v3-v20240930_626MB",
             sizeMB: 627,
             languages: ["multi"],
-            recommended: false
+            recommended: true
         ),
         TranscriptionModel(
             id: "whisper-small.en",

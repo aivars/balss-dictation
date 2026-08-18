@@ -61,5 +61,8 @@ CER additionally ignores whitespace so it exposes spelling and inflection
 errors without double-counting word-boundary mistakes.
 
 The 626 MB option is the compressed Large v3 Turbo model Argmax currently
-recommends for multilingual accuracy. It is not assumed to beat the existing
-1.6 GB Turbo variant until the same recordings demonstrate an advantage.
+recommends for multilingual accuracy, and it is Balss's default. Keep the
+larger Turbo result as a comparison: the development dataset showed equal
+combined WER, better Latvian accuracy, and substantially lower latency for the
+compressed model, while the larger model retained an advantage on short
+English speech. Re-run the comparison as the private dataset grows.

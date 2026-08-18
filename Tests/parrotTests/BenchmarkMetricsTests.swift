@@ -149,10 +149,11 @@ func benchmarkManifestRejectsDuplicateIdentifiers() throws {
 }
 
 @Test
-func modelRegistryOffersArgmaxMultilingualEvaluationVariant() throws {
+func modelRegistryRecommendsMeasuredArgmaxMultilingualVariant() throws {
     let model = try #require(ModelRegistry.find("whisper-large-v3-626mb"))
 
     #expect(model.whisperKitID == "openai_whisper-large-v3-v20240930_626MB")
     #expect(model.isMultilingual)
-    #expect(!model.recommended)
+    #expect(model.recommended)
+    #expect(ModelRegistry.recommended()?.id == model.id)
 }

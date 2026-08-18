@@ -69,7 +69,7 @@ uzraudzīt.
 ## Instalēšana no pirmkoda
 
 Nepieciešama macOS 14 vai jaunāka versija, Apple Silicon, Xcode/Swift, aptuveni
-1,62 GB ieteiktajam daudzvalodu modelim, kā arī mikrofona un Accessibility
+627 MB ieteiktajam daudzvalodu modelim, kā arī mikrofona un Accessibility
 atļaujas.
 
 ```sh
@@ -85,6 +85,12 @@ valodas un atver lietotni.
 Pirmajā reizē tiek lejupielādēts modelis, un macOS var vairākas minūtes to
 sagatavot Neural Engine. Izvēļņu joslas skaņas viļņa ikona parādās vispirms un
 norāda, ka sagatavošana turpinās.
+
+Pēc noklusējuma Balss izmanto Argmax saspiesto 626 MB Large v3 Turbo modeli.
+Privātajā angļu un latviešu valodas izstrādes mērījumā tas sasniedza tādu pašu
+kopējo vārdu kļūdu līmeni kā lielais modelis, uzlaboja latviešu valodu un to pašu
+audio atpazina aptuveni divreiz ātrāk. Salīdzināšanai un darbam galvenokārt
+angļu valodā joprojām var izvēlēties 1,62 GB variantu.
 
 > Lokālam būvējumam der ad-hoc paraksts, taču pēc atkārtotas būvēšanas macOS var
 > atkal prasīt atļaujas. Ar Developer ID parakstīts un notarizēts laidiens ir
@@ -211,9 +217,9 @@ kopēts vai lejupielādēts vēlreiz.
 
 ```sh
 balss models list
-balss models download whisper-large-v3-turbo
 balss models download whisper-large-v3-626mb
-balss benchmark .balss-benchmark/manifest.json --model whisper-large-v3-turbo
+balss models download whisper-large-v3-turbo
+balss benchmark .balss-benchmark/manifest.json --model whisper-large-v3-626mb
 balss doctor
 balss --no-overlay
 

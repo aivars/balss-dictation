@@ -48,7 +48,9 @@ Sources/parrot/
 
 1. `Run` checks permissions and loads language and hotkey preferences.
 2. `CorrectionStore` loads local correction pairs.
-3. `WhisperKitTranscriber` warms the selected model.
+3. `WhisperKitTranscriber` warms the selected model. The default is Argmax's
+   compressed 626 MB Large v3 Turbo variant; the larger Turbo model remains an
+   explicit option for benchmark comparison and English-heavy use.
 4. `HotkeyMonitor` emits press and release edges for the configured physical
    dictation key and reserves recorded non-modifier keys from other apps. A
    `FocusedTextTarget` snapshots the frontmost application and focused

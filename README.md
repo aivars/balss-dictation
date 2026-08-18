@@ -67,7 +67,7 @@ enabled; setup asks which languages Balss should monitor.
 ## Install from source
 
 Requirements: macOS 14 or newer, Apple Silicon, Xcode/Swift, approximately
-1.62 GB for the recommended multilingual model, and Microphone plus
+627 MB for the recommended multilingual model, and Microphone plus
 Accessibility permissions.
 
 ```sh
@@ -83,6 +83,12 @@ asks which languages to monitor, and opens the app.
 The first launch downloads the model and may take several minutes while macOS
 prepares it for the Neural Engine. The menu-bar waveform appears first and
 shows that preparation is in progress.
+
+Balss defaults to Argmax's compressed 626 MB Large v3 Turbo model. On the
+private English/Latvian benchmark used during development, it matched the
+larger model's combined word error rate, improved Latvian, and transcribed the
+same audio in about half the time. The 1.62 GB variant remains selectable for
+comparison and English-heavy workflows.
 
 > Ad-hoc signatures are suitable for a local source build, but rebuilding can
 > make macOS request permissions again. A Developer ID-signed and notarized
@@ -212,9 +218,9 @@ being copied or downloaded again.
 
 ```sh
 balss models list
-balss models download whisper-large-v3-turbo
 balss models download whisper-large-v3-626mb
-balss benchmark .balss-benchmark/manifest.json --model whisper-large-v3-turbo
+balss models download whisper-large-v3-turbo
+balss benchmark .balss-benchmark/manifest.json --model whisper-large-v3-626mb
 balss doctor
 balss --no-overlay
 

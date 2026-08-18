@@ -142,7 +142,7 @@ struct Run: ParsableCommand {
             FileHandle.standardError.write(Data(
                 """
                 model \(chosenModel.id) is English-only, but monitored languages are \(monitored)
-                use --model whisper-large-v3-turbo for multilingual dictation
+                use --model whisper-large-v3-626mb for multilingual dictation
 
                 """.utf8
             ))
