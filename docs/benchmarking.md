@@ -49,6 +49,11 @@ balss benchmark .balss-benchmark/manifest.json \
 
 balss benchmark .balss-benchmark/manifest.json \
   --model whisper-large-v3-626mb
+
+# Exercise the same monitored-language routing used by the app.
+balss benchmark .balss-benchmark/manifest.json \
+  --model whisper-large-v3-626mb \
+  --production-routing
 ```
 
 The terminal shows combined and per-language word error rate (WER) and character
@@ -59,6 +64,11 @@ transcripts. Reports therefore contain sensitive dictated text.
 Normalization is Unicode-aware and case-insensitive. WER ignores punctuation;
 CER additionally ignores whitespace so it exposes spelling and inflection
 errors without double-counting word-boundary mistakes.
+
+The default reference-language mode measures speech recognition without mixing
+in routing mistakes. `--production-routing` configures every language found in
+the manifest as monitored, preserves session history between samples, and
+measures the path users experience in the menu-bar app.
 
 The 626 MB option is the compressed Large v3 Turbo model Argmax currently
 recommends for multilingual accuracy, and it is Balss's default. Keep the

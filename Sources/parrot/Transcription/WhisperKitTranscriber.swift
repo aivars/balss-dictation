@@ -173,17 +173,9 @@ actor WhisperKitTranscriber: Transcriber {
             )
             decision = "fixed"
         } else {
-            let automatic = try await transcribePass(
+            (chosen, decision) = try await transcribeMonitored(
                 audio,
                 pipeline: pipeline,
-                language: nil,
-                detectLanguage: true
-            )
-
-            (chosen, decision) = await refine(
-                audio,
-                pipeline: pipeline,
-                automatic: automatic,
                 monitored: monitored,
                 previous: previous
             )
@@ -222,6 +214,68 @@ actor WhisperKitTranscriber: Transcriber {
             language: resolvedLanguage,
             confidence: Self.confidenceScore(results)
         )
+    }
+
+    /// Detect the most likely monitored language with Whisper's inexpensive
+    /// language-token pass, then decode the utterance only once in that
+    /// language. The previous implementation fully decoded both monitored
+    /// languages, doubling the common path even when a user stayed in the
+    /// same language for dozens of dictations.
+    private func transcribeMonitored(
+        _ audio: [Float],
+        pipeline: WhisperKit,
+        monitored: [String],
+        previous: String?
+    ) async throws -> (PassResult, String) {
+        do {
+            // WhisperKit 0.18 exposes the sample-array overload with this
+            // misspelled API name. Keep the typo isolated here so upgrading
+            // the dependency is straightforward later.
+            let detection = try await pipeline.detectLangauge(audioArray: audio)
+            let detected = detection.language.lowercased()
+            let probabilities = Dictionary(
+                uniqueKeysWithValues: detection.langProbs.map {
+                    ($0.key.lowercased(), $0.value)
+                }
+            )
+            guard let selected = LanguagePolicy.selectMonitoredLanguage(
+                probabilities: probabilities,
+                detected: detected,
+                lastUsed: previous,
+                monitored: monitored
+            ) else {
+                throw TranscriberError.noMonitoredLanguages
+            }
+
+            let transcript = try await transcribePass(
+                audio,
+                pipeline: pipeline,
+                language: selected,
+                detectLanguage: false
+            )
+            let decision = selected == detected
+                ? "fast detected"
+                : "fast monitored \(selected) over \(detected)"
+            return (transcript, decision)
+        } catch {
+            FileHandle.standardError.write(Data(
+                "  fast language routing failed (\(type(of: error))); using full decoder fallback\n"
+                    .utf8
+            ))
+            let automatic = try await transcribePass(
+                audio,
+                pipeline: pipeline,
+                language: nil,
+                detectLanguage: true
+            )
+            return await refine(
+                audio,
+                pipeline: pipeline,
+                automatic: automatic,
+                monitored: monitored,
+                previous: previous
+            )
+        }
     }
 
     /// Hardening adapted from Karniej/ara-parrot (MIT): a language refinement
@@ -380,4 +434,5 @@ actor WhisperKitTranscriber: Transcriber {
 enum TranscriberError: Error {
     case missingEngineID
     case notLoaded
+    case noMonitoredLanguages
 }

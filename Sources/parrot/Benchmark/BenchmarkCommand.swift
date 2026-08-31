@@ -18,6 +18,12 @@ struct Benchmark: ParsableCommand {
     )
     var output: String?
 
+    @Flag(
+        name: .long,
+        help: "Exercise the app's monitored-language routing instead of forcing each sample's reference language."
+    )
+    var productionRouting = false
+
     func run() throws {
         let manifestURL = Self.absoluteURL(manifest)
         let loaded: BenchmarkManifest
@@ -55,7 +61,10 @@ struct Benchmark: ParsableCommand {
             do {
                 outcome = .success(try await BenchmarkRunner(model: chosenModel).run(
                     manifest: loaded,
-                    manifestURL: manifestURL
+                    manifestURL: manifestURL,
+                    languageMode: productionRouting
+                        ? .monitoredLanguages
+                        : .referenceLanguage
                 ))
             } catch {
                 outcome = .failure(error)

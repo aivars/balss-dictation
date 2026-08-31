@@ -1,6 +1,11 @@
 import Foundation
 import WhisperKit
 
+enum BenchmarkLanguageMode: String, Sendable {
+    case referenceLanguage = "reference-language"
+    case monitoredLanguages = "monitored-languages"
+}
+
 struct BenchmarkTranscriptScore: Codable, Equatable, Sendable {
     let transcript: String
     let metrics: BenchmarkTextMetrics
@@ -43,21 +48,29 @@ struct BenchmarkRunner {
 
     func run(
         manifest: BenchmarkManifest,
-        manifestURL: URL
+        manifestURL: URL,
+        languageMode: BenchmarkLanguageMode = .referenceLanguage
     ) async throws -> BenchmarkReport {
         let transcriber = WhisperKitTranscriber(model: model)
         try await transcriber.warmUp()
+
+        if languageMode == .monitoredLanguages {
+            try await transcriber.updateMonitoredLanguages(
+                Self.monitoredLanguages(in: manifest)
+            )
+        }
 
         var results: [BenchmarkSampleResult] = []
         for sample in manifest.samples {
             let external = Self.externalScores(for: sample)
             do {
-                // Fix the reference language for raw ASR measurement. A later
-                // benchmark mode will measure automatic language routing as a
-                // separate concern instead of mixing both error sources.
-                try await transcriber.updateMonitoredLanguages([
-                    sample.language.lowercased(),
-                ])
+                if languageMode == .referenceLanguage {
+                    // Fix the reference language for raw ASR measurement so
+                    // recognition and language-routing errors remain separate.
+                    try await transcriber.updateMonitoredLanguages([
+                        sample.language.lowercased(),
+                    ])
+                }
                 let audioURL = sample.resolvedAudioURL(
                     relativeTo: manifestURL.deletingLastPathComponent()
                 )
@@ -115,12 +128,20 @@ struct BenchmarkRunner {
             manifestName: manifest.name,
             modelID: model.id,
             modelVariant: model.whisperKitID,
-            languageMode: "reference-language",
+            languageMode: languageMode.rawValue,
             results: results,
             summaries: Self.summaries(results: results, modelID: model.id),
             languageSummaries: Dictionary(grouping: results, by: \.language)
                 .mapValues { Self.summaries(results: $0, modelID: model.id) }
         )
+    }
+
+    static func monitoredLanguages(in manifest: BenchmarkManifest) -> [String] {
+        var seen = Set<String>()
+        return manifest.samples.compactMap { sample in
+            let language = sample.language.lowercased()
+            return seen.insert(language).inserted ? language : nil
+        }
     }
 
     static func summaries(

@@ -73,20 +73,17 @@ setup` asks the user to choose a monitored subset. A fresh non-interactive
 configuration falls back to English only.
 
 - One monitored language: force that language and skip detection.
-- Multiple languages: run Whisper language detection.
-- Exactly two monitored languages: compare the automatic result with a forced
-  pass in the other language using duration-weighted segment log probabilities.
-  This deliberately spends one additional decoder pass even when detection
-  agrees with session history, because that agreement may be a sticky error.
-- More than two monitored languages: when detection changes, compare it with a
-  forced pass in the previous language. If it does not change, accept the
-  automatic result rather than choosing an arbitrary alternate.
-- Result outside the monitored set: transcribe again in the previous language,
-  or the first monitored language when there is no session history. WhisperKit's
-  standalone detector currently exposes only its top result, not a distribution
-  that can rank the monitored set, so Balss avoids that redundant encoder pass.
-- A failed or empty refinement never replaces the automatic transcript, and
-  tied multi-window language results resolve to the earliest window.
+- Multiple languages: run Whisper's lightweight language-token detector, rank
+  its log probabilities only across the monitored set, and perform one full
+  transcription pass in the selected language.
+- A language outside the monitored set cannot win. Balss instead selects the
+  strongest monitored language from the detector's complete probability map.
+- The previously used language receives a small score bias. This favors the
+  common case of many consecutive sentences in one language without blocking a
+  clear switch.
+- If the fast detector or its forced transcription fails, Balss falls back to
+  the older automatic decoder plus conservative refinement path. A failed or
+  empty refinement never replaces a usable automatic transcript.
 
 `LanguagePolicy.lastLanguageBias` is intentionally modest. It resolves close
 cases without preventing an obvious language switch.

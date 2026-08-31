@@ -159,12 +159,12 @@ balss setup --languages en,lv,de
 ```
 
 With one monitored language, Balss skips language detection and transcribes
-directly in that language. With multiple languages, it detects each utterance.
-With exactly two monitored languages, it also transcribes a forced pass in the
-other language and compares both results. This costs one extra decoder pass but
-protects against a sticky misdetection of the previously used language. When
-the two candidates are close, the last successfully used language gets a
-modest preference; a clearly stronger candidate still wins.
+directly in that language. With multiple languages, it runs a lightweight
+language-token check, ranks only the languages you monitor, and then transcribes
+the utterance once in the selected language. The last successfully used
+language gets a modest preference when the detection scores are close, while a
+clear switch still wins. This keeps repeated English dictation fast without
+requiring you to disable Latvian for the occasional Latvian sentence.
 
 Preferences are stored at `~/.config/balss/languages.json`.
 

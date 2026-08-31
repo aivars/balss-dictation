@@ -149,6 +149,23 @@ func benchmarkManifestRejectsDuplicateIdentifiers() throws {
 }
 
 @Test
+func benchmarkRoutingUsesEachManifestLanguageOnceInFirstSeenOrder() {
+    let samples = ["en", "en", "lv", "en", "de"].enumerated().map { index, language in
+        BenchmarkSample(
+            id: "sample-\(index)",
+            audioPath: "unused.wav",
+            reference: "unused",
+            language: language,
+            tags: nil,
+            externalTranscripts: nil
+        )
+    }
+    let manifest = BenchmarkManifest(version: 1, name: nil, samples: samples)
+
+    #expect(BenchmarkRunner.monitoredLanguages(in: manifest) == ["en", "lv", "de"])
+}
+
+@Test
 func modelRegistryRecommendsMeasuredArgmaxMultilingualVariant() throws {
     let model = try #require(ModelRegistry.find("whisper-large-v3-626mb"))
 
