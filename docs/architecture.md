@@ -2,9 +2,9 @@
 
 ## Product boundary
 
-Balss is a macOS menu-bar app backed by one SwiftPM executable. Hold the
-configured dictation key, speak, and release; the result is inserted at the
-focused cursor.
+Balss is a macOS menu-bar app backed by a reusable SwiftPM library and a
+community executable. Hold the configured dictation key, speak, and release;
+the result is inserted at the focused cursor.
 
 The fork keeps transcription on-device and adds two bounded forms of
 personalization:
@@ -24,25 +24,45 @@ the only disk/log retention paths.
 
 `Package.swift` defines:
 
-- `balss`: the executable product containing the daemon and AppKit UI
-- `parrot`: the retained internal Swift target/module name for upstream comparison
-- `parrotTests`: Swift Testing coverage for language and correction policy
+- `BalssCore`: the public MIT library containing the reusable dictation engine
+  and macOS integration
+- `balss`: the executable product built from the `BalssCommunity` target
+- `BalssCoreTests`: focused coverage of the reusable library boundary
+- `BalssCommunityTests`: executable, migration, benchmark, and integration coverage
 
-Feature folders remain inside one executable target:
+The source boundary is explicit:
 
 ```text
-Sources/parrot/
+Sources/BalssCore/
   Audio/              microphone capture and WAV debugging
-  Benchmark/          private manifests, WER/CER scoring, and model reports
   Input/              configurable global hotkey and text injection
   Languages/          catalog, preferences, and selection policy
   Models/             transcription model registry
   Personalization/    explicit correction persistence and application
   Privacy/            redacted logging and restricted user file storage
   Transcription/      protocol and WhisperKit implementation
+
+Sources/BalssCommunity/
+  Benchmark/          private manifests, WER/CER scoring, and model reports
   UI/                 menu bar and recording overlay
-  Parrot.swift        CLI parsing and lifecycle wiring
+  Balss.swift         CLI parsing and lifecycle wiring
+  Doctor.swift        permission and environment diagnostics
+  Setup.swift         community first-run setup
+  Install.swift       local app and launch-at-login integration
+
+Tests/BalssCoreTests/
+Tests/BalssCommunityTests/
 ```
+
+`BalssCore` deliberately contains no paywall, trial counter, receipt handling,
+store analytics, or App Store onboarding. The community executable remains a
+complete, unrestricted application. A separately distributed App Store shell
+can import the library and add those commercial surfaces without forking the
+transcription engine.
+
+Both targets in this repository are MIT licensed. A future proprietary shell
+must preserve the notices for BalssCore and its dependencies, while the public
+core and community application continue independently.
 
 ## Runtime flow
 

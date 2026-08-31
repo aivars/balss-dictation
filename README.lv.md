@@ -229,16 +229,29 @@ scripts/build-app.sh                 # dist/Balss.app
 scripts/generate-icons.sh            # pārbūvē packaging/Balss.icns
 ```
 
-Iekšējais Swift moduļa nosaukums joprojām ir `parrot`, lai dakšas kodu un testus
-būtu viegli salīdzināt ar sākotnējo projektu. Plašāk skati
-[arhitektūras piezīmēs](docs/architecture.md), bet privāta angļu/latviešu modeļu
-salīdzināšana aprakstīta [mērījumu ceļvedī](docs/benchmarking.md).
+Swift pakotnei tagad ir skaidra izplatīšanas robeža:
+
+- `BalssCore` ir atkārtoti izmantojama MIT licencēta diktēšanas bibliotēka:
+  audio ieraksts, taustiņi, transkripcija, valodu izvēle, labojumi, vēsture,
+  privātums un teksta ievietošana.
+- `BalssCommunity` ir pilnvērtīga MIT licencēta izvēļņu joslas un komandrindas
+  lietotne, ko šis repozitorijs būvē kā `balss` izpildāmo failu.
+
+Nākotnes App Store čaula varēs izmantot `BalssCore`, bet pirmās palaišanas
+soļus, StoreKit izmēģinājumu, vienreizējā pirkuma ekrānu un veikala atbalsta
+funkcijas turēt ārpus kodola. GitHub versija paliek pilnvērtīga lietotne, ko var
+kompilēt un lietot bez pirkuma.
+
+Plašāk skati [arhitektūras piezīmēs](docs/architecture.md), bet privāta
+angļu/latviešu modeļu salīdzināšana aprakstīta
+[mērījumu ceļvedī](docs/benchmarking.md).
 
 ## Turpmākie soļi
 
 - Ar īstu latviešu un angļu runu salīdzināt Parakeet TDT v3/FluidAudio un
   Whisper, pirms piedāvāt ātrāku papildu atpazīšanas dzinēju
-- Valodu kodu ievades vietā izveidot nelielu pirmās palaišanas saskarni
+- Izveidot atsevišķu App Store čaulu ar pirmās palaišanas saskarni un iestatījumiem
+- Šajā čaulā pievienot StoreKit 2 izmēģinājumu un vienreizēju pilnās versijas pirkumu
 - Sagatavot ar Developer ID parakstītus un notarizētus laidienus, kas atjauninot
   saglabā macOS atļaujas
 

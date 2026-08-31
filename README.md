@@ -230,17 +230,29 @@ scripts/build-app.sh                 # dist/Balss.app
 scripts/generate-icons.sh            # rebuild packaging/Balss.icns
 ```
 
-The app target still uses the internal Swift module name `parrot` to keep the
-fork's code and tests easy to compare with upstream. See
-[the architecture notes](docs/architecture.md) for implementation details and
-[the benchmark guide](docs/benchmarking.md) for private English/Latvian model
-comparisons.
+The Swift package now has a deliberate distribution boundary:
+
+- `BalssCore` is the reusable MIT-licensed dictation library: audio capture,
+  hotkeys, transcription, language routing, corrections, history, privacy,
+  and text insertion.
+- `BalssCommunity` is the fully functional MIT-licensed menu-bar and CLI app
+  built by this repository as the `balss` executable.
+
+A future App Store shell can depend on `BalssCore` while keeping onboarding,
+StoreKit trial state, the lifetime-unlock paywall, and store-specific support
+outside the core. The GitHub version remains a complete application that can
+be compiled and used without a purchase.
+
+See [the architecture notes](docs/architecture.md) for implementation details
+and [the benchmark guide](docs/benchmarking.md) for private English/Latvian
+model comparisons.
 
 ## Roadmap
 
 - Benchmark Parakeet TDT v3 through FluidAudio against Whisper for real
   English/Latvian speech before offering it as a faster optional engine
-- Replace code-based first-run language setup with a small native onboarding UI
+- Build a separate App Store shell with native onboarding and settings
+- Add a StoreKit 2 usage trial and one-time lifetime unlock to that shell
 - Produce Developer ID-signed, notarized releases with permission-stable updates
 
 These are investigation targets, not shipped features. Recognition-engine work

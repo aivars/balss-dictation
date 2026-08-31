@@ -5,23 +5,41 @@ let package = Package(
     name: "Balss",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "balss", targets: ["parrot"]),
+        .library(name: "BalssCore", targets: ["BalssCore"]),
+        .executable(name: "balss", targets: ["BalssCommunity"]),
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.3.0"),
         .package(url: "https://github.com/argmaxinc/WhisperKit.git", from: "0.9.0"),
     ],
     targets: [
-        .executableTarget(
-            name: "parrot",
+        .target(
+            name: "BalssCore",
             dependencies: [
+                .product(name: "WhisperKit", package: "WhisperKit"),
+            ]
+        ),
+        .executableTarget(
+            name: "BalssCommunity",
+            dependencies: [
+                "BalssCore",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "WhisperKit", package: "WhisperKit"),
             ]
         ),
         .testTarget(
-            name: "parrotTests",
-            dependencies: ["parrot"]
+            name: "BalssCoreTests",
+            dependencies: [
+                "BalssCore",
+                .product(name: "WhisperKit", package: "WhisperKit"),
+            ]
+        ),
+        .testTarget(
+            name: "BalssCommunityTests",
+            dependencies: [
+                "BalssCore",
+                "BalssCommunity",
+            ]
         ),
     ]
 )
