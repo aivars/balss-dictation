@@ -76,13 +76,28 @@ jobs:
           if-no-files-found: error
 
       - name: publish GitHub Release
-        uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
-        with:
-          name: Balss v${{ steps.version.outputs.version }}
-          files: |
-            dist/${{ steps.package.outputs.archive }}
-            dist/${{ steps.package.outputs.archive }}.sha256
-          generate_release_notes: true
-          fail_on_unmatched_files: true
-          make_latest: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag="$GITHUB_REF_NAME"
+          archive="dist/${{ steps.package.outputs.archive }}"
+          checksum="$archive.sha256"
+
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" "$archive" "$checksum" \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+            gh release edit "$tag" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Balss v${{ steps.version.outputs.version }}" \
+              --latest
+          else
+            gh release create "$tag" "$archive" "$checksum" \
+              --repo "$GITHUB_REPOSITORY" \
+              --verify-tag \
+              --generate-notes \
+              --title "Balss v${{ steps.version.outputs.version }}" \
+              --latest
+          fi
