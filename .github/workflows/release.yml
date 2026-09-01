@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 30
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: swift version
         run: swift --version
@@ -41,7 +41,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: cache SwiftPM
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             .build
@@ -67,7 +67,7 @@ jobs:
           ls -lh "$archive" "$archive.sha256"
 
       - name: retain packaged build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Balss-${{ steps.version.outputs.version }}-macOS-arm64
           path: |
