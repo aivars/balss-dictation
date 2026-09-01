@@ -18,6 +18,7 @@
   <img alt="Apple Silicon" src="https://img.shields.io/badge/Apple%20Silicon-nepieciešams-2563EB">
   <img alt="Lokāla apstrāde" src="https://img.shields.io/badge/atpazīšana-lokāli-0F766E">
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-F59E0B"></a>
+  <a href="https://buymeacoffee.com/aivars_meijers"><img alt="Uzcienā Aivaru ar kafiju" src="https://img.shields.io/badge/Uzcienā%20ar%20kafiju-atbalsti-FFDD00?logo=buymeacoffee&logoColor=000000"></a>
 </p>
 
 ## Kādu problēmu Balss risina
@@ -65,6 +66,19 @@ Aktuālo iebūvētās Diktēšanas darbību apraksta
 Pirmajā startā drošā noklusējuma valoda ir angļu. Latviešu valoda ir
 atbalstīta, bet netiek ieslēgta slepus — iestatīšana jautā, kuras valodas
 uzraudzīt.
+
+## GitHub laidiena lejupielāde
+
+[GitHub Releases](https://github.com/aivars/balss-dictation/releases/latest)
+piedāvā versijai piesaistītu Apple Silicon lietotnes ZIP failu un tā SHA-256
+kontrolsummu. GitHub Actions pārbauda šos kopienas priekšskatījuma laidienus,
+taču pašlaik tie ir parakstīti ar ad-hoc parakstu, nevis Developer ID un nav
+notarizēti. Pirmajā palaišanā macOS var prasīt uz **Balss.app** klikšķināt ar
+Control un izvēlēties **Open**; pēc jauna būvējuma atļaujas var būt jāpiešķir
+vēlreiz.
+
+Viscaur pārskatāmai instalācijai — vai gadījumā, ja macOS bloķē laidiena
+būvējumu — lietotni vari izveidot no pirmkoda.
 
 ## Instalēšana no pirmkoda
 
@@ -237,26 +251,32 @@ Swift pakotnei tagad ir skaidra izplatīšanas robeža:
 - `BalssCommunity` ir pilnvērtīga MIT licencēta izvēļņu joslas un komandrindas
   lietotne, ko šis repozitorijs būvē kā `balss` izpildāmo failu.
 
-Nākotnes App Store čaula varēs izmantot `BalssCore`, bet pirmās palaišanas
-soļus, StoreKit izmēģinājumu, vienreizējā pirkuma ekrānu un veikala atbalsta
-funkcijas turēt ārpus kodola. GitHub versija paliek pilnvērtīga lietotne, ko var
-kompilēt un lietot bez pirkuma.
+Šī robeža ļauj nākotnes saskarnes vai izplatīšanas eksperimentus turēt atsevišķi
+no diktēšanas dzinēja. Pašlaik uzmanība paliek uz pilnvērtīgu GitHub kopienas
+lietotni, ko var lejupielādēt vai kompilēt un lietot bez pirkuma.
 
 Plašāk skati [arhitektūras piezīmēs](docs/architecture.md), bet privāta
 angļu/latviešu modeļu salīdzināšana aprakstīta
-[mērījumu ceļvedī](docs/benchmarking.md).
+[mērījumu ceļvedī](docs/benchmarking.md). Versiju GitHub būvējumu uzturēšana
+aprakstīta [laidienu ceļvedī](docs/releasing.md).
 
 ## Turpmākie soļi
 
 - Ar īstu latviešu un angļu runu salīdzināt Parakeet TDT v3/FluidAudio un
   Whisper, pirms piedāvāt ātrāku papildu atpazīšanas dzinēju
-- Izveidot atsevišķu App Store čaulu ar pirmās palaišanas saskarni un iestatījumiem
-- Šajā čaulā pievienot StoreKit 2 izmēģinājumu un vienreizēju pilnās versijas pirkumu
-- Sagatavot ar Developer ID parakstītus un notarizētus laidienus, kas atjauninot
-  saglabā macOS atļaujas
+- Uzlabot pirmās palaišanas norādes un atļauju atjaunošanu GitHub instalācijām
+- Uzturēt GitHub laidienus atkārtojamus, versētus, pārbaudītus un ar kontrolsummu
+- Developer ID parakstu un notarizēšanu izvērtēt tikai tad, kad plašāka
+  izplatīšana kļūst par aktuālu mērķi
 
 Tie ir izpētes virzieni, nevis jau pieejamas iespējas. Atpazīšanas dzinēja izvēli
 noteiks izmērīta divvalodu precizitāte un ātrums.
+
+## Atbalsti projektu
+
+Balss paliek bezmaksas un atvērtā pirmkoda lietotne. Ja tā tev ietaupa laiku,
+vari [uzcienāt Aivaru ar kafiju](https://buymeacoffee.com/aivars_meijers).
+Šī saite redzama arī repozitorija **Sponsor** pogā.
 
 ## Izcelsme un saistītie projekti
 

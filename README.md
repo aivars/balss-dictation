@@ -18,6 +18,7 @@
   <img alt="Apple Silicon" src="https://img.shields.io/badge/Apple%20Silicon-required-2563EB">
   <img alt="On device" src="https://img.shields.io/badge/transcription-on--device-0F766E">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-F59E0B"></a>
+  <a href="https://buymeacoffee.com/aivars_meijers"><img alt="Buy Aivars a coffee" src="https://img.shields.io/badge/Buy%20me%20a%20coffee-support-FFDD00?logo=buymeacoffee&logoColor=000000"></a>
 </p>
 
 ## The problem Balss solves
@@ -63,6 +64,18 @@ for the current built-in behavior.
 
 English is the safe first default. Latvian is supported, but it is not silently
 enabled; setup asks which languages Balss should monitor.
+
+## Download a GitHub release
+
+[GitHub Releases](https://github.com/aivars/balss-dictation/releases/latest)
+contains a versioned Apple Silicon app zip and its SHA-256 checksum. These
+community preview builds are tested by GitHub Actions, but are currently ad-hoc
+signed rather than Developer ID-signed and notarized. macOS may require
+control-clicking **Balss.app** and choosing **Open** on first launch, and a new
+build can require permissions again.
+
+For the most transparent installation—or whenever a release build is blocked
+by macOS—build from source below.
 
 ## Install from source
 
@@ -238,26 +251,33 @@ The Swift package now has a deliberate distribution boundary:
 - `BalssCommunity` is the fully functional MIT-licensed menu-bar and CLI app
   built by this repository as the `balss` executable.
 
-A future App Store shell can depend on `BalssCore` while keeping onboarding,
-StoreKit trial state, the lifetime-unlock paywall, and store-specific support
-outside the core. The GitHub version remains a complete application that can
-be compiled and used without a purchase.
+This boundary keeps future UI or distribution experiments separate from the
+dictation engine. The current focus remains the complete GitHub community app,
+which can be downloaded or compiled and used without a purchase.
 
 See [the architecture notes](docs/architecture.md) for implementation details
 and [the benchmark guide](docs/benchmarking.md) for private English/Latvian
-model comparisons.
+model comparisons. Maintainer steps for versioned GitHub builds are in the
+[release guide](docs/releasing.md).
 
 ## Roadmap
 
 - Benchmark Parakeet TDT v3 through FluidAudio against Whisper for real
   English/Latvian speech before offering it as a faster optional engine
-- Build a separate App Store shell with native onboarding and settings
-- Add a StoreKit 2 usage trial and one-time lifetime unlock to that shell
-- Produce Developer ID-signed, notarized releases with permission-stable updates
+- Improve first-run guidance and permission recovery for GitHub installs
+- Keep GitHub Releases repeatable, versioned, checksummed, and tested
+- Evaluate Developer ID signing and notarization only when broader distribution
+  becomes a current goal
 
 These are investigation targets, not shipped features. Recognition-engine work
 will be chosen from measured bilingual accuracy and latency rather than model
 marketing alone.
+
+## Support the project
+
+Balss remains free and open source. If it saves you time, you can
+[buy Aivars a coffee](https://buymeacoffee.com/aivars_meijers). GitHub also
+shows this link through the repository's **Sponsor** button.
 
 ## Origins and related work
 
